@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
-from portal_lists import PORTALS, published, shufersal_store, citymarket_registry
+from portal_lists import PORTALS, published, shufersal_store, citymarket_registry, citymarket_stores
 from carrefour_ids import store_bindings, paired_bindings
 
 import httpx
@@ -278,7 +278,7 @@ def run(chain, direct_only=False):
     if chain=="citymarket:citymarket" or adapter and chain in ("shufersal:shufersal","cerberus:yohananof","cerberus:tivtaam","cerberus:keshet"):
         try:
             if chain=="citymarket:citymarket":
-                stores_file=parse_retailer_xml(citymarket_registry(client,TODAY))
+                stores_file=citymarket_stores(unpack(citymarket_registry(client,TODAY)))
             else:
                 stores_ref=adapter.latest(FileType.STORES)
                 stores_file=parse_retailer_xml(adapter.download(stores_ref))

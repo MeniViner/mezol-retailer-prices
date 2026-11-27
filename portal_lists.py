@@ -48,3 +48,23 @@ def citymarket_registry(client, today):
             if name.startswith("StoresFull7290000000003-") and links and links[0].startswith("/downloadFile/"):
                 return client.get(urljoin(base,links[0])).raise_for_status().content
     raise ValueError("No citymarket registry")
+
+def citymarket_stores(raw):
+    """City Market wraps a collection of physical stores inside one Store tag."""
+    from lxml import etree
+    from israeli_prices import parse
+    doc=etree.fromstring(raw,etree.XMLParser(resolve_entities=False,no_network=True))
+    subchains=doc.find("SubChains")
+    if subchains is None: raise ValueError("Missing City Market directory")
+    for group in subchains.findall("./SubChainsXMLObject/SubChain"):
+        stores=group.find("Stores")
+        records=stores.findall("./SubChainStoresXMLObject/Store/SubChainStoreXMLObject")
+        if not records: continue
+        stores.clear()
+        for record in records:
+            record.tag="Store"
+            stores.append(record)
+        subchains.append(group)
+    parsed=parse(etree.tostring(doc,encoding="utf-8"))
+    if parsed.chain_id!="7290000000003" or not parsed.stores: raise ValueError("Empty City Market directory")
+    return parsed
