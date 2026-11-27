@@ -15,10 +15,11 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
+from portal_lists import PORTALS, published
 
 import httpx
 from lxml import etree
-from israeli_prices import FileType, get_adapter
+from israeli_prices import FileType, get_adapter, parse as parse_retailer_xml
 from israeli_prices.chains.base import parse_filename
 from israeli_prices.core.http import HttpClient
 
@@ -37,6 +38,9 @@ def barcode(code):
             and sum(int(n)*(1 if i%2==0 else 3) for i,n in enumerate(reversed(code)))%10 == 0)
 
 def identity(name):
+    # Some chains omit the extension in their listing or add .xml before .gz.
+    name = re.sub(r"\.xml\.gz$", ".gz", name, flags=re.I)
+    if re.search(r"-[0-9]+$",name): name += ".gz"
     m = FILE.fullmatch(name)
     kind, store, stamp = parse_filename(name)
     if not m or kind != FileType.PRICE_FULL or not store or not stamp:
@@ -109,12 +113,15 @@ def run(chain):
     folder.mkdir(parents=True,exist_ok=True)
     index = folder/"index.json"
     manifest = {}
-    client = httpx.Client(follow_redirects=True,timeout=20)
-    previous = client.get(BASE+folder.name+"/index.json")
-    if previous.is_success:
-        manifest = previous.json()["stores"]
-    elif previous.status_code != 404:
-        previous.raise_for_status()
+    client = httpx.Client(follow_redirects=True,timeout=20,headers={"User-Agent":"MeZol/1.0 (public retailer price feeds)"})
+    old_index = json.loads(index.read_bytes()) if index.exists() else {}
+    try:
+        previous = client.get(BASE+folder.name+"/index.json")
+        if previous.is_success: old_index=previous.json()
+        elif previous.status_code != 404: previous.raise_for_status()
+    except httpx.HTTPError:
+        if not old_index: raise
+    manifest = dict(old_index.get("stores",{}))
     errors=Counter()
     def saved(key, entry):
         path=ROOT/location(chain,key)
@@ -124,7 +131,7 @@ def run(chain):
         if sub is not None:
             key=f"{chain}|{sub}|{num}"
             old=manifest.get(key,{})
-            if old.get("file")==name and saved(key,old): return
+            if old.get("file")==name and saved(key,old) and (old["source"]=="retailer" or provider=="archive"): return
         key,blob,entry=branch_file(chain,name,read(),provider)
         if manifest.get(key,{}).get("stamp","") > entry["stamp"]: return
         (ROOT/location(chain,key)).write_bytes(blob)
@@ -132,6 +139,18 @@ def run(chain):
     def attempt(name,reader,provider):
         try: consume(name,reader,provider)
         except Exception as e: errors[type(e).__name__]+=1
+    if chain in PORTALS or chain=="kt:kt":
+        try:
+            latest = {}
+            for name,url in published(chain,client,TODAY):
+                ids=identity(name)
+                if ids and (ids[:3] not in latest or ids[3]>latest[ids[:3]][0]):
+                    latest[ids[:3]]=(ids[3],name,url)
+            def fetch_public(ref):
+                _,name,url=ref
+                attempt(name,lambda:client.get(url).raise_for_status().content,"retailer")
+            with ThreadPoolExecutor(3) as pool: list(pool.map(fetch_public,latest.values()))
+        except Exception as e: errors["retailer-list-"+type(e).__name__]+=1
     direct={}
     adapter=None
     try:
@@ -149,8 +168,8 @@ def run(chain):
     with ThreadPoolExecutor(3) as pool: list(pool.map(fetch_ref,direct.values()))
     # Optional archive fills gaps in the retailer's public listing. The direct
     # path above and the published previous files both work during an Over outage.
-    try:
-        version=client.get("https://www.over.org.il/api/v1/datasets/"+cfg["dataset"]+"/versions/latest").raise_for_status().json()
+    versions_url="https://www.over.org.il/api/v1/datasets/"+cfg["dataset"]+"/versions"
+    def ingest_archive(version):
         for part in version["resources"]:
             if part["name"]!="_zip_parts": continue
             url=part.get("download_url","")
@@ -174,6 +193,22 @@ def run(chain):
                             attempt(name,lambda:client.get(f"https://laibcatalog.co.il/webapi/{gln}/{quote(name)}",timeout=5).raise_for_status().content,"retailer")
                             if manifest.get(key,{}).get("file")==name and saved(key,manifest[key]): continue
                         attempt(name,lambda:arc.read(entry),"archive")
+    try:
+        newest=client.get(versions_url+"/latest").raise_for_status().json()
+        ingest_archive(newest)
+        # When a retailer publishes only part of its stores today, bootstrap
+        # missing branches using the date of the last official full release.
+        directory=client.get("https://meniviner.github.io/mezol-ashkelon-feed/national-directory.json").raise_for_status().json()
+        missing_days={row[6][:10] for key,row in directory["stores"].items()
+                      if key.startswith(chain+"|") and row[6] and key not in manifest
+                      and (TODAY-timedelta(days=7)).isoformat()<=row[6][:10]<newest["detected_at"][:10]}
+        if missing_days:
+            versions=client.get(versions_url).raise_for_status().json()
+            for day in sorted(missing_days,reverse=True):
+                hit=next((v for v in versions if v["detected_at"][:10]==day),None)
+                if hit:
+                    detail=client.get(versions_url+"/"+str(hit["version_number"])).raise_for_status().json()
+                    ingest_archive(detail)
     except Exception as e: errors["archive-"+type(e).__name__]+=1
     # A cache eviction must not erase a branch whose portal is temporarily down.
     for key,row in list(manifest.items()):
@@ -182,7 +217,27 @@ def run(chain):
         data=client.get(BASE+path).raise_for_status().content
         if hashlib.sha256(data).hexdigest()!=row["sha256"]: raise ValueError("previous branch digest mismatch")
         (ROOT/path).write_bytes(data)
-    index.write_bytes(compact({"stores":manifest}))
+    aliases = dict(old_index.get("aliases",{}))
+    if adapter and chain in ("cerberus:yohananof","cerberus:tivtaam","cerberus:keshet"):
+        try:
+            stores_ref=adapter.latest(FileType.STORES)
+            stores_file=parse_retailer_xml(adapter.download(stores_ref))
+            counts=Counter(int(s.store_id) for s in stores_file.stores if (s.store_id or "").isdigit())
+            by_number={}
+            for key,entry in manifest.items():
+                by_number.setdefault(int(key.split("|")[2]),[]).append((key,entry))
+            aliases={}
+            for store in stores_file.stores:
+                if not (store.store_id or "").isdigit() or not (store.sub_chain_id or "").isdigit(): continue
+                num=int(store.store_id)
+                choices=by_number.get(num,[])
+                if counts[num]!=1 or len(choices)!=1 or not store.name: continue
+                target,entry=choices[0]
+                key=f"{chain}|{int(store.sub_chain_id)}|{num}"
+                if key!=target and stores_file.chain_id==entry["gln"]:
+                    aliases[key]={"target":target,"name":store.name.strip(),"address":(store.address or "").strip()}
+        except Exception as e: errors["stores-identity-"+type(e).__name__]+=1
+    index.write_bytes(compact({"stores":manifest,"aliases":aliases}))
     print(chain,len(manifest),"branches",sum(e["count"] for e in manifest.values()),"rows",dict(errors),flush=True)
 
 if __name__=="__main__":

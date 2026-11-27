@@ -1,0 +1,28 @@
+"""List public PriceFull files on retailer portals outside the shared adapters."""
+from datetime import timedelta
+from urllib.parse import urljoin, urlparse
+from lxml import html
+
+KT = "https://list-files.w5871031-kt.workers.dev/"
+PORTALS = {"citymarket:citymarket":"https://www.citymarket-shops.co.il/",
+           "netivhesed:netivhesed":"https://app.netiv-hesed.com/"}
+def published(chain, client, today):
+    if chain == "kt:kt":
+        for row in client.get(KT).raise_for_status().json():
+            if row["type"]=="PriceFull" and urlparse(row["url"]).hostname=="kt-prices.s3.eu-central-003.backblazeb2.com":
+                yield row["name"],row["url"]
+        return
+    base = PORTALS[chain]
+    for days in (0,1,2):
+        date = (today-timedelta(days=days)).isoformat()
+        netiv = chain.startswith("netivhesed:")
+        params = {"FileType":"PriceFull","Date":date} if netiv else {"t":1,"f":1,"d":date}
+        doc = html.fromstring(client.get(base,params=params).raise_for_status().content)
+        for tr in doc.xpath("//tbody/tr"):
+            cells = tr.xpath("./td")
+            links = tr.xpath(".//a/@href")
+            if len(cells) != 7 or not links: continue
+            name = cells[5 if netiv else 2].text_content().strip()
+            href = urljoin(base,links[0])
+            if urlparse(href).hostname==urlparse(base).hostname and name.lower().startswith("pricefull"):
+                yield name,href
