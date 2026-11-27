@@ -1,0 +1,72 @@
+name: Full retailer price backup
+on:
+  schedule:
+    - cron: '46 9 * * *'
+      timezone: Asia/Jerusalem
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: retailer-publication
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions: {contents: read}
+    outputs:
+      chains: ${{ steps.registry.outputs.chains }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: registry
+        run: echo "chains=$(jq -c 'keys' chains.json)" >> "$GITHUB_OUTPUT"
+  fetch:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    permissions: {contents: read}
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        chain: ${{ fromJSON(needs.plan.outputs.chains) }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install --disable-pip-version-check -q -r requirements.txt
+      - name: Resolve chain folder
+        env: {CHAIN: "${{ matrix.chain }}"}
+        run: echo "FOLDER=${CHAIN/:/-}" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: site
+          key: full-v1-${{ env.FOLDER }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: full-v1-${{ env.FOLDER }}-
+      - name: Download and verify full price files
+        env: {CHAIN: "${{ matrix.chain }}"}
+        run: python refresh.py "$CHAIN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retailer-${{ env.FOLDER }}
+          path: site
+          compression-level: 0
+          retention-days: 1
+  assemble:
+    needs: fetch
+    runs-on: ubuntu-latest
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'retailer-*', merge-multiple: true, path: site}
+      - run: python publish.py
+      - uses: actions/upload-pages-artifact@v3
+        with: {path: site, retention-days: 1}
+  publish:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions: {pages: write, id-token: write}
+    environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deploy
