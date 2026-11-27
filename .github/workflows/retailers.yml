@@ -3,7 +3,14 @@ on:
   schedule:
     - cron: '46 9 * * *'
       timezone: Asia/Jerusalem
+    - cron: '37 5 * * *'
+      timezone: Asia/Jerusalem
   workflow_dispatch:
+    inputs:
+      direct_only:
+        description: Fetch retailers without requesting the Over archive
+        type: boolean
+        default: false
 permissions: {}
 concurrency:
   group: retailer-publication
@@ -43,8 +50,15 @@ jobs:
           key: full-v1-${{ env.FOLDER }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: full-v1-${{ env.FOLDER }}-
       - name: Download and verify full price files
-        env: {CHAIN: "${{ matrix.chain }}"}
-        run: python refresh.py "$CHAIN"
+        env:
+          CHAIN: ${{ matrix.chain }}
+          DIRECT_ONLY: ${{ inputs.direct_only || github.event.schedule == '37 5 * * *' }}
+        run: |
+          if [[ "$DIRECT_ONLY" == "true" ]]; then
+            python refresh.py "$CHAIN" --direct-only
+          else
+            python refresh.py "$CHAIN"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: retailer-${{ env.FOLDER }}

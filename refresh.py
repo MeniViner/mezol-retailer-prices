@@ -15,8 +15,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
-from portal_lists import PORTALS, published, shufersal_store
-from carrefour_ids import store_bindings
+from portal_lists import PORTALS, published, shufersal_store, citymarket_registry
+from carrefour_ids import store_bindings, paired_bindings
 
 import httpx
 from lxml import etree
@@ -63,7 +63,7 @@ def unpack(data):
     if len(raw)>90_000_000: raise ValueError("oversize")
     return raw
 
-def branch_file(chain, name, data, source, bindings=None):
+def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset()):
     gln, sub, number, when = identity(name)
     parser = etree.XMLParser(resolve_entities=False, no_network=True, collect_ids=False)
     root = etree.fromstring(unpack(data), parser)
@@ -74,17 +74,22 @@ def branch_file(chain, name, data, source, bindings=None):
     proof = None
     if xml_number != number:
         proof = (bindings or {}).get((inside, number)) if chain=="carrefour:carrefour" and gln=="7290055700007" else None
-        if not proof or proof["xmlStore"] != xml_number: raise ValueError("Unverified alternative store ID")
+        if not proof or proof.get("collision") or proof["xmlStore"] != xml_number: raise ValueError("Unverified alternative store ID")
     if head["chainid"] != gln or sub is not None and inside != sub:
         raise ValueError("XML identity differs from filename")
     items = next(e for e in root if tag(e)=="items")
     records = {}
     conflicts = set()
+    pack_confirmation = False
     for item in items:
         f = {tag(e):(e.text or "").strip() for e in item}
         code = f.get("itemcode","")
         label = f.get("itemname") or f.get("itemnm")
         weighted = f.get("bisweighted",f.get("isweighted","")).lower()
+        if (chain=="citymarket:citymarket" and not weighted and f.get("itemtype")=="1"
+                and code in known_packs):
+            weighted = "0"
+            pack_confirmation = True
         if not re.fullmatch(r"[0-9]+",code) or not label or weighted not in ("0","false","1","true"): continue
         try:
             price = Decimal(f.get("itemprice",""))
@@ -106,14 +111,14 @@ def branch_file(chain, name, data, source, bindings=None):
     key = f"{chain}|{inside}|{number}"
     stamp = when.isoformat(sep=" ",timespec="seconds")
     blob = gzip.compress(compact({"key":key,"gln":gln,"stamp":stamp,"file":name,"rows":list(records.values())}),compresslevel=5,mtime=0)
-    return key, blob, {"stamp":stamp,"file":name,"gln":gln,"count":len(records),"source":source, **({"binding":proof} if proof else {}),
+    return key, blob, {"stamp":stamp,"file":name,"gln":gln,"count":len(records),"source":source, **({"weightFromCatalogue":True} if pack_confirmation else {}), **({"binding":proof} if proof else {}),
                       "sha256":hashlib.sha256(blob).hexdigest(),"checkedAt":NOW.isoformat(timespec="seconds")}
 
 def location(chain,key):
     _,sub,num = key.split("|")
     return f"{chain.replace(':','-')}/{int(sub)}-{int(num)}.gz"
 
-def run(chain):
+def run(chain, direct_only=False):
     cfg = CHAINS[chain]
     folder = ROOT/chain.replace(":","-")
     folder.mkdir(parents=True,exist_ok=True)
@@ -133,13 +138,29 @@ def run(chain):
     def saved(key, entry):
         path=ROOT/location(chain,key)
         return path.exists() and hashlib.sha256(path.read_bytes()).hexdigest()==entry["sha256"]
+    known_packs = set()
+    if chain=="citymarket:citymarket":
+        # An explicit non-weighted row for this exact GTIN in this retailer's
+        # other full files supplies the unit classification, never its price.
+        candidates=sorted(manifest.items(),key=lambda pair:-pair[1]["count"])
+        for key,entry in candidates:
+            if entry.get("weightFromCatalogue") or entry["source"]!="retailer": continue
+            try:
+                path=location(chain,key)
+                data=(ROOT/path).read_bytes() if saved(key,entry) else client.get(BASE+path).raise_for_status().content
+                if hashlib.sha256(data).hexdigest()!=entry["sha256"]: continue
+                bundle=json.loads(gzip.decompress(data))
+                if bundle["key"]!=key or bundle["file"]!=entry["file"]: continue
+                known_packs.update(row[0] for row in bundle["rows"]
+                                   if row[6] is False and row[0].isascii() and row[0].isdigit() and barcode(row[0]))
+            except (OSError, ValueError, httpx.HTTPError): continue
     def consume(name, read, provider):
         gln,sub,num,when=identity(name)
         if sub is not None:
             key=f"{chain}|{sub}|{num}"
             old=manifest.get(key,{})
             if old.get("file")==name and saved(key,old) and (old["source"]=="retailer" or provider=="archive"): return
-        key,blob,entry=branch_file(chain,name,read(),provider,bindings)
+        key,blob,entry=branch_file(chain,name,read(),provider,bindings,known_packs)
         if manifest.get(key,{}).get("stamp","") > entry["stamp"]: return
         (ROOT/location(chain,key)).write_bytes(blob)
         manifest[key]=entry
@@ -217,6 +238,8 @@ def run(chain):
                         ids=identity(name)
                         if ids and (ids[:3] not in latest or ids[3]>latest[ids[:3]][0]):
                             latest[ids[:3]]=(ids[3],entry)
+                    if chain=="carrefour:carrefour" and bindings:
+                        bindings = paired_bindings(bindings, latest, arc)
                     for (gln,sub,num),(stamp,entry) in latest.items():
                         key=f"{chain}|{sub}|{num}"
                         if manifest.get(key,{}).get("stamp","")>=stamp.isoformat(sep=" ",timespec="seconds") and saved(key,manifest[key]): continue
@@ -225,7 +248,7 @@ def run(chain):
                             attempt(name,lambda:client.get(f"https://laibcatalog.co.il/webapi/{gln}/{quote(name)}",timeout=5).raise_for_status().content,"retailer")
                             if manifest.get(key,{}).get("file")==name and saved(key,manifest[key]): continue
                         attempt(name,lambda:arc.read(entry),"archive")
-    try:
+    def recover_from_archive():
         newest=client.get(versions_url+"/latest").raise_for_status().json()
         ingest_archive(newest)
         # When a retailer publishes only part of its stores today, bootstrap
@@ -241,7 +264,9 @@ def run(chain):
                 if hit:
                     detail=client.get(versions_url+"/"+str(hit["version_number"])).raise_for_status().json()
                     ingest_archive(detail)
-    except Exception as e: errors["archive-"+type(e).__name__]+=1
+    if not direct_only:
+        try: recover_from_archive()
+        except Exception as e: errors["archive-"+type(e).__name__]+=1
     # A cache eviction must not erase a branch whose portal is temporarily down.
     for key,row in list(manifest.items()):
         if saved(key,row): continue
@@ -250,10 +275,13 @@ def run(chain):
         if hashlib.sha256(data).hexdigest()!=row["sha256"]: raise ValueError("previous branch digest mismatch")
         (ROOT/path).write_bytes(data)
     aliases = dict(old_index.get("aliases",{}))
-    if adapter and chain in ("cerberus:yohananof","cerberus:tivtaam","cerberus:keshet"):
+    if chain=="citymarket:citymarket" or adapter and chain in ("shufersal:shufersal","cerberus:yohananof","cerberus:tivtaam","cerberus:keshet"):
         try:
-            stores_ref=adapter.latest(FileType.STORES)
-            stores_file=parse_retailer_xml(adapter.download(stores_ref))
+            if chain=="citymarket:citymarket":
+                stores_file=parse_retailer_xml(citymarket_registry(client,TODAY))
+            else:
+                stores_ref=adapter.latest(FileType.STORES)
+                stores_file=parse_retailer_xml(adapter.download(stores_ref))
             counts=Counter(int(s.store_id) for s in stores_file.stores if (s.store_id or "").isdigit())
             by_number={}
             for key,entry in manifest.items():
@@ -275,4 +303,6 @@ def run(chain):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("chain",choices=sorted(CHAINS))
-    run(parser.parse_args().chain)
+    parser.add_argument("--direct-only",action="store_true")
+    args=parser.parse_args()
+    run(args.chain,args.direct_only)

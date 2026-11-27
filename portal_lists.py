@@ -36,3 +36,15 @@ def shufersal_store(client, number):
         url = urlparse(href)
         if url.scheme=="https" and url.hostname=="pricesprodpublic.blob.core.windows.net":
             yield url.path.rsplit("/",1)[-1], href
+
+def citymarket_registry(client, today):
+    base=PORTALS["citymarket:citymarket"]
+    for days in range(4):
+        stamp=(today-timedelta(days=days)).isoformat()
+        doc=html.fromstring(client.get(base,params={"t":3,"f":1,"d":stamp}).raise_for_status().content)
+        for tr in doc.xpath("//tbody/tr"):
+            name=tr.xpath("string(./td[3])").strip()
+            links=tr.xpath(".//a/@href")
+            if name.startswith("StoresFull7290000000003-") and links and links[0].startswith("/downloadFile/"):
+                return client.get(urljoin(base,links[0])).raise_for_status().content
+    raise ValueError("No citymarket registry")
