@@ -26,3 +26,13 @@ def published(chain, client, today):
             href = urljoin(base,links[0])
             if urlparse(href).hostname==urlparse(base).hostname and name.lower().startswith("pricefull"):
                 yield name,href
+
+def shufersal_store(client, number):
+    """The blob URLs expire. Get each store's signed link just before download."""
+    base = "https://prices.shufersal.co.il/FileObject/UpdateCategory"
+    response = client.get(base,params={"catID":2,"storeId":number,"page":1})
+    doc = html.fromstring(response.raise_for_status().content)
+    for href in doc.xpath("//a/@href"):
+        url = urlparse(href)
+        if url.scheme=="https" and url.hostname=="pricesprodpublic.blob.core.windows.net":
+            yield url.path.rsplit("/",1)[-1], href

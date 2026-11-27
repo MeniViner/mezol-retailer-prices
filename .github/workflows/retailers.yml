@@ -70,3 +70,15 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
+  renew-schedule:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {actions: write}
+    steps:
+      - name: Keep the monthly schedule active
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          case "$(TZ=Asia/Jerusalem date +%d)" in
+            01|02) gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/retailers.yml/enable" ;;
+          esac

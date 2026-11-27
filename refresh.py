@@ -15,7 +15,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
-from portal_lists import PORTALS, published
+from portal_lists import PORTALS, published, shufersal_store
+from carrefour_ids import store_bindings
 
 import httpx
 from lxml import etree
@@ -62,14 +63,19 @@ def unpack(data):
     if len(raw)>90_000_000: raise ValueError("oversize")
     return raw
 
-def branch_file(chain, name, data, source):
+def branch_file(chain, name, data, source, bindings=None):
     gln, sub, number, when = identity(name)
     parser = etree.XMLParser(resolve_entities=False, no_network=True, collect_ids=False)
     root = etree.fromstring(unpack(data), parser)
     def tag(e): return e.tag.rsplit("}",1)[-1].lower() if isinstance(e.tag,str) else ""
     head = {tag(e):(e.text or "").strip() for e in root}
     inside = int(head["subchainid"])
-    if head["chainid"] != gln or int(head["storeid"]) != number or sub is not None and inside != sub:
+    xml_number = int(head["storeid"])
+    proof = None
+    if xml_number != number:
+        proof = (bindings or {}).get((inside, number)) if chain=="carrefour:carrefour" and gln=="7290055700007" else None
+        if not proof or proof["xmlStore"] != xml_number: raise ValueError("Unverified alternative store ID")
+    if head["chainid"] != gln or sub is not None and inside != sub:
         raise ValueError("XML identity differs from filename")
     items = next(e for e in root if tag(e)=="items")
     records = {}
@@ -100,7 +106,7 @@ def branch_file(chain, name, data, source):
     key = f"{chain}|{inside}|{number}"
     stamp = when.isoformat(sep=" ",timespec="seconds")
     blob = gzip.compress(compact({"key":key,"gln":gln,"stamp":stamp,"file":name,"rows":list(records.values())}),compresslevel=5,mtime=0)
-    return key, blob, {"stamp":stamp,"file":name,"gln":gln,"count":len(records),"source":source,
+    return key, blob, {"stamp":stamp,"file":name,"gln":gln,"count":len(records),"source":source, **({"binding":proof} if proof else {}),
                       "sha256":hashlib.sha256(blob).hexdigest(),"checkedAt":NOW.isoformat(timespec="seconds")}
 
 def location(chain,key):
@@ -123,6 +129,7 @@ def run(chain):
         if not old_index: raise
     manifest = dict(old_index.get("stores",{}))
     errors=Counter()
+    bindings = {}
     def saved(key, entry):
         path=ROOT/location(chain,key)
         return path.exists() and hashlib.sha256(path.read_bytes()).hexdigest()==entry["sha256"]
@@ -132,7 +139,7 @@ def run(chain):
             key=f"{chain}|{sub}|{num}"
             old=manifest.get(key,{})
             if old.get("file")==name and saved(key,old) and (old["source"]=="retailer" or provider=="archive"): return
-        key,blob,entry=branch_file(chain,name,read(),provider)
+        key,blob,entry=branch_file(chain,name,read(),provider,bindings)
         if manifest.get(key,{}).get("stamp","") > entry["stamp"]: return
         (ROOT/location(chain,key)).write_bytes(blob)
         manifest[key]=entry
@@ -156,6 +163,9 @@ def run(chain):
     try:
         if cfg["adapter"]:
             adapter=get_adapter(cfg["adapter"],client=HttpClient(timeout=12,retries=1))
+            if chain=="carrefour:carrefour":
+                directory_ref=adapter.latest(FileType.STORES)
+                bindings=store_bindings(adapter.download(directory_ref))
             for r in adapter.iter_files(FileType.PRICE_FULL):
                 j=identity(r.name)
                 if j:
@@ -166,10 +176,29 @@ def run(chain):
     def fetch_ref(ref):
         attempt(ref.name,lambda:adapter.download(ref),"retailer")
     with ThreadPoolExecutor(3) as pool: list(pool.map(fetch_ref,direct.values()))
+    if chain=="shufersal:shufersal":
+        try:
+            directory=client.get("https://me-zol.web.app/national-directory.json").raise_for_status().json()
+            known = set(manifest) | {k for k in directory["stores"] if k.startswith(chain+"|")}
+            wanted = {int(k.split("|")[2]) for k in known if manifest.get(k,{}).get("source")!="retailer"
+                      or manifest[k]["stamp"][:10]<TODAY.isoformat()}
+            def fetch_signed(number):
+                try:
+                    available=[]
+                    for name,url in shufersal_store(client,number):
+                        ids=identity(name)
+                        if ids and ids[0]=="7290027600007" and ids[2]==number: available.append((ids[3],name,url))
+                    if available:
+                        _, name, url = max(available)
+                        attempt(name,lambda:client.get(url).raise_for_status().content,"retailer")
+                except Exception as e: errors["specific-store-"+type(e).__name__]+=1
+            with ThreadPoolExecutor(3) as pool: list(pool.map(fetch_signed,sorted(wanted)))
+        except Exception as e: errors["shufersal-directory-"+type(e).__name__]+=1
     # Optional archive fills gaps in the retailer's public listing. The direct
     # path above and the published previous files both work during an Over outage.
     versions_url="https://www.over.org.il/api/v1/datasets/"+cfg["dataset"]+"/versions"
     def ingest_archive(version):
+        nonlocal bindings
         for part in version["resources"]:
             if part["name"]!="_zip_parts": continue
             url=part.get("download_url","")
@@ -179,6 +208,9 @@ def run(chain):
                     resp.raise_for_status()
                     for chunk in resp.iter_bytes(262144): tmp.write(chunk)
                 with zipfile.ZipFile(tmp) as arc:
+                    if chain=="carrefour:carrefour":
+                        registries=sorted(n for n in arc.namelist() if re.fullmatch(r"Stores7290055700007[-0-9]+\.(?:xml|gz)",Path(n).name,re.I))
+                        bindings=store_bindings(arc.read(registries[-1])) if registries else {}
                     latest={}
                     for entry in arc.infolist():
                         name=Path(entry.filename).name
