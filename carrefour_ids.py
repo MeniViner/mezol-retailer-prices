@@ -3,9 +3,11 @@ from collections import Counter
 import gzip
 import re
 from israeli_prices import parse
+from collector_payload import unpack
+from collector_archive import read_member
 
 def store_bindings(data):
-    listing = parse(data)
+    listing = parse(unpack(data))
     if listing.chain_id != "7290055700007":
         raise ValueError("Wrong retailer directory")
     active_ids = {int(s.store_id) for s in listing.stores if (s.store_id or "").isdigit()}
@@ -35,8 +37,7 @@ def paired_bindings(bindings, latest, archive):
         right=latest.get(("7290055700007",sub,other))
         if not peer or peer["xmlStore"]==other or not left or not right or left[0].date()!=right[0].date(): continue
         try:
-            with archive.open(right[1]) as zipped, gzip.GzipFile(fileobj=zipped) as stream:
-                header=stream.read(2048).decode("utf-8-sig",errors="ignore")
+            header=unpack(read_member(archive, right[1]))[:2048].decode("utf-8-sig",errors="strict")
             fields={k:int(v) for k,v in re.findall(r"<(ChainID|SubChainID|StoreID)>\s*(\d+)\s*</",header,re.I)}
             fields={k.lower():v for k,v in fields.items()}
             if fields=={"chainid":7290055700007,"subchainid":sub,"storeid":peer["xmlStore"]}:
