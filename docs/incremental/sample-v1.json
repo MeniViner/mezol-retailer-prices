@@ -1,0 +1,295 @@
+[
+  {
+    "version": 1,
+    "family": "stores",
+    "scope": [
+      "shufersal:shufersal",
+      "7290027600007",
+      "0"
+    ],
+    "key": "1/7",
+    "value": {
+      "address": null,
+      "chain_name": "רשת דוגמה",
+      "check_digit": null,
+      "city": null,
+      "name": "סניף דוגמה",
+      "source_store_id": "007",
+      "source_subchain_id": "001",
+      "store_id": "7",
+      "store_type": "1",
+      "subchain_id": "1",
+      "subchain_name": null,
+      "zip_code": null
+    },
+    "expired": false,
+    "source_timestamp": null,
+    "source_timestamp_raw": null,
+    "effective_at": "2026-12-07T02:00:00.000000+00:00",
+    "observed_at": "2026-12-07T21:00:00.000000+00:00",
+    "provenance": {
+      "filename": "Stores7290027600007-000-20261207-040000.gz",
+      "kind": "Stores",
+      "observed_at": "2026-12-07T21:00:00.000000+00:00",
+      "provider": "retailer",
+      "publication_precision": "second",
+      "published_at": "2026-12-07T02:00:00.000000+00:00",
+      "sha256": "9a8c3db077e2ea7a5afd631010a38284ea0e746f7febbe6473a3465045a07249",
+      "url": null
+    }
+  },
+  {
+    "version": 1,
+    "family": "price",
+    "scope": [
+      "shufersal:shufersal",
+      "7290027600007",
+      "1",
+      "7"
+    ],
+    "key": "7290000933184",
+    "value": {
+      "allows_discount": true,
+      "currency": "ILS",
+      "price_cents": 900,
+      "product": {
+        "country": null,
+        "description": null,
+        "gtin": "07290000933184",
+        "item_type": "1",
+        "manufacturer": null,
+        "name": "מוצר דוגמה",
+        "quantity": "1",
+        "quantity_in_package": null,
+        "quantity_in_package_raw": null,
+        "quantity_unit": "קילוגרם",
+        "retailer_item_code": "7290000933184",
+        "unit_of_measure": "1 קילוגרם",
+        "weighted": false
+      },
+      "unit_price_cents": 124
+    },
+    "expired": false,
+    "source_timestamp": "2026-12-07T05:00:00.000000+00:00",
+    "source_timestamp_raw": "2026-12-07T07:00:00",
+    "effective_at": "2026-12-07T05:00:00.000000+00:00",
+    "observed_at": "2026-12-07T21:00:00.000000+00:00",
+    "provenance": {
+      "filename": "Price7290027600007-001-007-20261207-080000.gz",
+      "kind": "Price",
+      "observed_at": "2026-12-07T21:00:00.000000+00:00",
+      "provider": "retailer",
+      "publication_precision": "second",
+      "published_at": "2026-12-07T06:00:00.000000+00:00",
+      "sha256": "5d6ebbff6f1efd27958c9b82c3b5c4458a3cc394d3033f15685abc87d6c5b548",
+      "url": null
+    }
+  },
+  {
+    "version": 1,
+    "family": "promo",
+    "scope": [
+      "shufersal:shufersal",
+      "7290027600007",
+      "1",
+      "7"
+    ],
+    "key": "001",
+    "value": {
+      "allow_multiple_discounts": null,
+      "club_id": "0",
+      "description": "מבצע",
+      "ends_at": "2026-12-07T16:00:00.000000+00:00",
+      "groups": [
+        {
+          "group_id": null,
+          "items": [
+            {
+              "gift": null,
+              "item_type": "1",
+              "maximum_quantity": null,
+              "minimum_quantity": "2",
+              "offer_price_cents": 1501,
+              "offer_unit_price_cents": null,
+              "percentage": null,
+              "retailer_item_code": "7290000933184",
+              "reward_type": "1",
+              "weighted": null
+            }
+          ],
+          "minimum_basket_cents": null
+        }
+      ],
+      "minimum_basket_cents": null,
+      "minimum_items_offered": null,
+      "promotion_id": "001",
+      "rule": null,
+      "source_terms": {
+        "children": [
+          {
+            "attributes": {
+              "code": "unknown"
+            },
+            "children": [
+              {
+                "tag": "limit",
+                "text": "online"
+              }
+            ],
+            "tag": "restrictions"
+          },
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "tag": "itemcode",
+                    "text": "7290000933184"
+                  },
+                  {
+                    "tag": "itemtype",
+                    "text": "1"
+                  }
+                ],
+                "tag": "promotionitem"
+              }
+            ],
+            "tag": "promotionitems"
+          },
+          {
+            "tag": "clubid",
+            "text": "0"
+          },
+          {
+            "tag": "discountedprice",
+            "text": "15.01"
+          },
+          {
+            "tag": "discountrate"
+          },
+          {
+            "tag": "minpurchaseamount"
+          },
+          {
+            "tag": "minqty",
+            "text": "2"
+          },
+          {
+            "tag": "promotiondescription",
+            "text": "מבצע"
+          },
+          {
+            "tag": "promotionenddatetime",
+            "text": "2026-12-07T18:00:00"
+          },
+          {
+            "tag": "promotionid",
+            "text": "001"
+          },
+          {
+            "tag": "promotionstartdate",
+            "text": "2026-12-07"
+          },
+          {
+            "tag": "promotionstarthour",
+            "text": "03:00:00"
+          },
+          {
+            "tag": "rewardtype",
+            "text": "1"
+          }
+        ],
+        "tag": "promotion"
+      },
+      "starts_at": "2026-12-07T01:00:00.000000+00:00",
+      "unsupported_reasons": [
+        "unrecognized_promotion_condition"
+      ]
+    },
+    "expired": false,
+    "source_timestamp": "2026-12-07T00:00:00.000000+00:00",
+    "source_timestamp_raw": "2026-12-07T02:00:00",
+    "effective_at": "2026-12-07T00:00:00.000000+00:00",
+    "observed_at": "2026-12-07T21:00:00.000000+00:00",
+    "provenance": {
+      "filename": "PromoFull7290027600007-001-007-20261207-040000.gz",
+      "kind": "PromoFull",
+      "observed_at": "2026-12-07T21:00:00.000000+00:00",
+      "provider": "retailer",
+      "publication_precision": "second",
+      "published_at": "2026-12-07T02:00:00.000000+00:00",
+      "sha256": "40095d482d83e04589ca984233d02115ccf82f16a1a5f214d83c4042d49e4853",
+      "url": null
+    }
+  },
+  {
+    "after": {
+      "allows_discount": true,
+      "currency": "ILS",
+      "price_cents": 900,
+      "product": {
+        "country": null,
+        "description": null,
+        "gtin": "07290000933184",
+        "item_type": "1",
+        "manufacturer": null,
+        "name": "מוצר דוגמה",
+        "quantity": "1",
+        "quantity_in_package": null,
+        "quantity_in_package_raw": null,
+        "quantity_unit": "קילוגרם",
+        "retailer_item_code": "7290000933184",
+        "unit_of_measure": "1 קילוגרם",
+        "weighted": false
+      },
+      "unit_price_cents": 124
+    },
+    "before": {
+      "allows_discount": true,
+      "currency": "ILS",
+      "price_cents": 1000,
+      "product": {
+        "country": null,
+        "description": null,
+        "gtin": "07290000933184",
+        "item_type": "1",
+        "manufacturer": null,
+        "name": "מוצר דוגמה",
+        "quantity": "1",
+        "quantity_in_package": null,
+        "quantity_in_package_raw": null,
+        "quantity_unit": "קילוגרם",
+        "retailer_item_code": "7290000933184",
+        "unit_of_measure": "1 קילוגרם",
+        "weighted": false
+      },
+      "unit_price_cents": 124
+    },
+    "effective_at": "2026-12-07T05:00:00.000000+00:00",
+    "family": "price",
+    "id": "8a4701b40e5d007b8d219af7d1ccbebaeb761d3d8e91e0fa8181b7d2c87fab5d",
+    "key": "7290000933184",
+    "observed_at": "2026-12-07T21:00:00.000000+00:00",
+    "operation": "upsert",
+    "provenance": {
+      "filename": "Price7290027600007-001-007-20261207-080000.gz",
+      "kind": "Price",
+      "observed_at": "2026-12-07T21:00:00.000000+00:00",
+      "provider": "retailer",
+      "publication_precision": "second",
+      "published_at": "2026-12-07T06:00:00.000000+00:00",
+      "sha256": "5d6ebbff6f1efd27958c9b82c3b5c4458a3cc394d3033f15685abc87d6c5b548",
+      "url": null
+    },
+    "reason": "source_change",
+    "scope": [
+      "shufersal:shufersal",
+      "7290027600007",
+      "1",
+      "7"
+    ],
+    "source_timestamp": "2026-12-07T05:00:00.000000+00:00",
+    "source_timestamp_raw": "2026-12-07T07:00:00",
+    "version": 1
+  }
+]
