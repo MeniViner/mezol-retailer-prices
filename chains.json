@@ -2,166 +2,367 @@
   "bina:citymarketkiryatgat": {
     "adapter": "city-market",
     "dataset": "003cc920-8288-41c5-8769-b9bf315db8c1",
-    "portal": "https://citymarketkiryatgat.binaprojects.com/Main.aspx"
+    "portal": "https://citymarketkiryatgat.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058266241",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:goodpharm": {
     "adapter": "good-pharm",
     "dataset": "7968fe40-6f35-4fe3-a5b4-8070d54d3c01",
-    "portal": "https://goodpharm.binaprojects.com/Main.aspx"
+    "portal": "https://goodpharm.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058197699",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:kingstore": {
     "adapter": "king-store",
     "dataset": "f6b23cb2-6e6d-4ae6-a972-49abbd711f7a",
-    "portal": "https://kingstore.binaprojects.com/Main.aspx"
+    "portal": "https://kingstore.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058108879",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:ktshivuk": {
     "adapter": "meshnat-yosef",
     "dataset": "0b58b2f2-e063-489d-a782-cdafb6781d26",
-    "portal": "https://ktshivuk.binaprojects.com/Main.aspx"
+    "portal": "https://ktshivuk.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058289400",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ],
+    "identity_note": "Separate verified GLNs; do not merge KT and Meshnat Yosef by tenant/name."
   },
   "bina:maayan2000": {
     "adapter": "maayan-2000",
     "dataset": "40fd942e-3931-41b7-a187-33100d683450",
-    "portal": "https://maayan2000.binaprojects.com/Main.aspx"
+    "portal": "https://maayan2000.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058159628",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:shefabirkathashem": {
     "adapter": "shefa-birkat-hashem",
     "dataset": "e5f5ad01-a6b9-47bc-9721-fd76c31729cc",
-    "portal": "https://shefabirkathashem.binaprojects.com/Main.aspx"
+    "portal": "https://shefabirkathashem.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058134977",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:shuk-hayir": {
     "adapter": "shuk-hayir",
     "dataset": "312812ff-6876-4678-a287-3a82965a6602",
-    "portal": "https://shuk-hayir.binaprojects.com/Main.aspx"
+    "portal": "https://shuk-hayir.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058148776",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:superbareket": {
     "adapter": "super-bareket",
     "dataset": "2a3189d1-124a-47ca-a918-f46dce6549d3",
-    "portal": "https://superbareket.binaprojects.com/Main.aspx"
+    "portal": "https://superbareket.binaprojects.com/Main.aspx",
+    "expected_gln": "7290875100001",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:supersapir": {
     "adapter": "super-sapir",
     "dataset": "5210bc06-eb5c-4e24-aa3b-84fd3580d830",
-    "portal": "https://supersapir.binaprojects.com/Main.aspx"
+    "portal": "https://supersapir.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058156016",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "bina:zolvebegadol": {
     "adapter": "zol-vebegadol",
     "dataset": "6403fcca-b7c5-4b4c-98ed-094d7d3b5f6e",
-    "portal": "https://zolvebegadol.binaprojects.com/Main.aspx"
+    "portal": "https://zolvebegadol.binaprojects.com/Main.aspx",
+    "expected_gln": "7290058173198",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "carrefour:carrefour": {
     "adapter": "carrefour",
     "dataset": "2e0a7e7b-2bbb-4bbe-8e13-d87c90bca124",
-    "portal": "https://prices.carrefour.co.il/"
+    "portal": "https://prices.carrefour.co.il/",
+    "expected_gln": "7290055700007",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:doralon": {
     "adapter": "dor-alon",
     "dataset": "1513f63c-88af-4220-a5be-529dacc9df27",
-    "portal": "https://url.publishedprices.co.il/login#/doralon"
+    "portal": "https://url.publishedprices.co.il/login#/doralon",
+    "expected_gln": "7290492000005",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:freshmarket": {
     "adapter": "fresh-market",
     "dataset": "3f183892-4ed9-4ae5-9f68-8c7d5cd34477",
-    "portal": "https://url.publishedprices.co.il/login#/freshmarket"
+    "portal": "https://url.publishedprices.co.il/login#/freshmarket",
+    "expected_gln": "7290876100000",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:keshet": {
     "adapter": "keshet-teamim",
     "dataset": "8588934f-aecb-4c3c-8c72-455f14216d9c",
-    "portal": "https://url.publishedprices.co.il/login#/Keshet"
+    "portal": "https://url.publishedprices.co.il/login#/Keshet",
+    "expected_gln": "7290785400000",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:osherad": {
     "adapter": "osher-ad",
     "dataset": "6ed8c1fa-ea3f-4e67-a65a-a0db043c3f22",
-    "portal": "https://url.publishedprices.co.il/login#/osherad"
+    "portal": "https://url.publishedprices.co.il/login#/osherad",
+    "expected_gln": "7290103152017",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:paz_bo": {
     "adapter": "yellow",
     "dataset": "02beb245-e306-4003-8898-7e18ca5e0546",
-    "portal": "https://url.publishedprices.co.il/login#/Paz_bo"
+    "portal": "https://url.publishedprices.co.il/login#/Paz_bo",
+    "expected_gln": "7290644700005",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:politzer": {
     "adapter": "politzer",
     "dataset": "7f335013-3215-4aaf-8976-6acca68388b3",
-    "portal": "https://url.publishedprices.co.il/login#/politzer"
+    "portal": "https://url.publishedprices.co.il/login#/politzer",
+    "expected_gln": "7291059100008",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:ramilevi": {
     "adapter": "rami-levy",
     "dataset": "71e2ccb8-21d3-4b15-9369-1cf1f10e0912",
-    "portal": "https://url.publishedprices.co.il/login#/RamiLevi"
+    "portal": "https://url.publishedprices.co.il/login#/RamiLevi",
+    "expected_gln": "7290058140886",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:salachd": {
     "adapter": "salach-dabach",
     "dataset": "5560af9f-9c81-4fd1-80c3-43e04cdefa48",
-    "portal": "https://url.publishedprices.co.il/login#/SalachD"
+    "portal": "https://url.publishedprices.co.il/login#/SalachD",
+    "expected_gln": "7290526500006",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:stop_market": {
     "adapter": "stop-market",
     "dataset": "9a7d040d-f808-492c-94b1-3e055e2c641f",
-    "portal": "https://url.retail.publishedprices.co.il/login#/Stop_Market"
+    "portal": "https://url.retail.publishedprices.co.il/login#/Stop_Market",
+    "expected_gln": "7290639000004",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:tivtaam": {
     "adapter": "tiv-taam",
     "dataset": "61d2d134-0b25-4dad-885b-dfbb8e0fa01d",
-    "portal": "https://url.publishedprices.co.il/login#/TivTaam"
+    "portal": "https://url.publishedprices.co.il/login#/TivTaam",
+    "expected_gln": "7290873255550",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:yohananof": {
     "adapter": "yochananof",
     "dataset": "7b3a49f0-3444-4b24-8eff-df7162fa37e0",
-    "portal": "https://url.publishedprices.co.il/login#/yohananof"
+    "portal": "https://url.publishedprices.co.il/login#/yohananof",
+    "expected_gln": "7290803800003",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "cerberus:yuda_ho": {
     "adapter": "super-yuda",
     "dataset": "fca69d99-21ca-40f3-890a-b0e9d097ddc1",
-    "portal": "https://publishedprices.co.il/login#/yuda_ho"
+    "portal": "https://publishedprices.co.il/login#/yuda_ho",
+    "expected_gln": "7290058177776",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "citymarket:citymarket": {
     "adapter": null,
     "dataset": "67414d07-eaf1-4ed9-8b17-0f17f0143a1c",
-    "portal": "https://www.citymarket-shops.co.il/"
+    "portal": "https://www.citymarket-shops.co.il/",
+    "expected_gln": "7290000000003",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "hazihinam:hazihinam": {
     "adapter": "hatzi-hinam",
     "dataset": "f42aa5aa-fe44-42d4-9575-b4460606a5c1",
-    "portal": "https://shop.hazi-hinam.co.il/Prices"
+    "portal": "https://shop.hazi-hinam.co.il/Prices",
+    "expected_gln": "7290700100008",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "kt:kt": {
     "adapter": null,
     "dataset": "ac68e67a-7a16-4f44-83d5-1b7fb1fd64ee",
-    "portal": "https://chp-kt.pages.dev/"
+    "portal": "https://chp-kt.pages.dev/",
+    "expected_gln": "5144744100002",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ],
+    "identity_note": "Separate verified GLNs; do not merge KT and Meshnat Yosef by tenant/name."
   },
   "laib:hcohen": {
     "adapter": "het-cohen",
     "dataset": "168b47bc-03c4-4e43-8fae-8c76fd5c13c1",
-    "portal": "https://laibcatalog.co.il/hcohen/index.html"
+    "portal": "https://laibcatalog.co.il/hcohen/index.html",
+    "expected_gln": "7290455000004",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "laib:mshuk": {
     "adapter": "mahsanei-hashuk",
     "dataset": "8377b1b0-aa62-488a-bb41-0e99de206251",
-    "portal": "https://laibcatalog.co.il/mshuk/index.html"
+    "portal": "https://laibcatalog.co.il/mshuk/index.html",
+    "expected_gln": "7290661400001",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "laib:victory": {
     "adapter": "victory",
     "dataset": "e500decb-7bd5-41e6-a19f-f5c3ddf7b2c5",
-    "portal": "https://laibcatalog.co.il/victory/index.html"
+    "portal": "https://laibcatalog.co.il/victory/index.html",
+    "expected_gln": "7290696200003",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "netivhesed:netivhesed": {
     "adapter": null,
     "dataset": "635510cd-2f26-47b4-af78-537cdbe4dce7",
-    "portal": "https://app.netiv-hesed.com/"
+    "portal": "https://app.netiv-hesed.com/",
+    "expected_gln": "7290058160839",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "shufersal:shufersal": {
     "adapter": "shufersal",
     "dataset": "221131a7-5fbc-4936-b96e-8d4b995cd2e6",
-    "portal": "https://prices.shufersal.co.il/"
+    "portal": "https://prices.shufersal.co.il/",
+    "expected_gln": "7290027600007",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "superpharm:superpharm": {
     "adapter": "super-pharm",
     "dataset": "6c332cf6-9495-49c1-8833-65132db9ac19",
-    "portal": "http://prices.super-pharm.co.il/"
+    "portal": "https://prices.super-pharm.co.il/",
+    "expected_gln": "7290172900007",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ]
   },
   "wolt:wolt": {
     "adapter": "wolt",
     "dataset": "797e6081-d8d7-4778-b734-101698956a81",
-    "portal": "https://wm-gateway.wolt.com/isr-prices/public/v1/index.html"
+    "portal": "https://wm-gateway.wolt.com/isr-prices/public/v1/index.html",
+    "expected_gln": "7290058249350",
+    "source_priority": [
+      "retailer",
+      "archive",
+      "last_known_good"
+    ],
+    "identity_note": "Wolt Market virtual venues only; empty PriceFull is not verified coverage."
   }
 }

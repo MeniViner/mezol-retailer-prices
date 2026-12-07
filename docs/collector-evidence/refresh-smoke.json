@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "chain": "kt:kt",
+  "observedAt": "2026-12-07T23:24:18.807668+02:00",
+  "requestsByDomain": {
+    "meniviner.github.io": 1,
+    "list-files.w5871031-kt.workers.dev": 1,
+    "kt-prices.s3.eu-central-003.backblazeb2.com": 1
+  },
+  "transferredBytes": 23439,
+  "decisions": [
+    {
+      "file": null,
+      "decision": null,
+      "publication": null
+    },
+    {
+      "file": "PriceFull5144744100002-001-001-20261207-000003.xml.gz",
+      "decision": null,
+      "publication": {
+        "status": "blocked",
+        "reason": "missing_weight_semantics"
+      }
+    }
+  ],
+  "branches": 0,
+  "interpretation": "No previous KT baseline was available; unknown weight semantics prevented publication. Retention is regression-tested with a seeded prior shard."
+}
