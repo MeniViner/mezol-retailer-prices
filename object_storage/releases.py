@@ -268,10 +268,11 @@ class Repository:
         state.retired.pop(release, None)
 
     def publish(self, files, *, apply=False, expected_current=None):
+        """Use an empty expected revision to require an uninitialized namespace."""
         release, manifest, sources = self._candidate(files)
         snapshot = self._state()
         state, token = snapshot
-        if expected_current is not None and state.current != expected_current:
+        if expected_current is not None and state.current != (expected_current or None):
             raise Conflict("The expected active release has changed")
         if state.current == release.id and apply:
             self._verify(self._read_release(release.id), set())

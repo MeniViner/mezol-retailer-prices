@@ -2,7 +2,7 @@
 
 The small response API also fits israeli-prices' injected client interface.
 Budgets are shared by clients in one process, including redirects and retries.
-Cross-job budgets must be enforced by the orchestrator (see docs/collectors.md).
+The orchestration runner shares a parent budget across its collectors.
 """
 import ipaddress
 import json
@@ -11,6 +11,7 @@ import ssl
 import threading
 import time
 from collections import Counter
+from http.client import IncompleteRead
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
@@ -30,7 +31,7 @@ def public_url(url):
 
 
 def domain(host):
-    for suffix in ('publishedprices.co.il', 'binaprojects.com', 'over.org.il'):
+    for suffix in ('publishedprices.co.il', 'binaprojects.com', 'over.org.il', 'laibcatalog.co.il'):
         if host == suffix or host.endswith('.' + suffix):
             return suffix
     return host
@@ -38,35 +39,71 @@ def domain(host):
 
 class Budget:
     def __init__(self, requests=1200, per_domain=600, bytes_limit=500_000_000,
-                 interval=1.1, domain_limits=None):
+                 interval=1.1, domain_limits=None, domain_intervals=None, parent=None,
+                 circuit_failures=4, deadline=None):
         self.limit, self.per_domain, self.bytes_limit = requests, per_domain, bytes_limit
         self.interval = interval
         self.domain_limits = domain_limits or {'api.priceil.dev': 12}
+        self.domain_intervals = domain_intervals or {}
+        self.parent = parent
+        self.circuit_failures = circuit_failures
+        self.deadline = deadline
         self.requests, self.bytes, self.next_at = Counter(), 0, {}
-        self.blocked = set()
+        self.blocked, self.failures = set(), Counter()
         self.lock = threading.Lock()
 
     def reserve(self, host):
         group = domain(host)
-        with self.lock:
-            if group in self.blocked:
-                raise SourceError('circuit_open', group)
-            if (sum(self.requests.values()) >= self.limit or
-                    self.requests[group] >= self.domain_limits.get(group, self.per_domain)):
-                raise SourceError('request_budget', group)
-            if self.bytes >= self.bytes_limit:
-                raise SourceError('byte_budget', group)
-            interval = max(self.interval, 3.2) if group == 'api.priceil.dev' else self.interval
-            delay = max(0, self.next_at.get(group, 0) - time.monotonic())
-            self.next_at[group] = time.monotonic() + delay + interval
-            self.requests[group] += 1
-        time.sleep(delay)
+        interval = self.domain_intervals.get(group, self.interval)
+        if group == 'api.priceil.dev':
+            interval = max(interval, 3.2)
+        while True:
+            with self.lock:
+                if group in self.blocked:
+                    raise SourceError('circuit_open', group)
+                if (sum(self.requests.values()) >= self.limit or
+                        self.requests[group] >= self.domain_limits.get(group, self.per_domain)):
+                    raise SourceError('request_budget', group)
+                if self.bytes >= self.bytes_limit:
+                    raise SourceError('byte_budget', group)
+                now = time.monotonic()
+                if self.deadline is not None and now >= self.deadline:
+                    raise SourceError('deadline', group)
+                delay = self.next_at.get(group, 0) - now
+                if delay <= 0:
+                    self.next_at[group] = now + interval
+                    self.requests[group] += 1
+                    break
+            time.sleep(delay)
+        if self.parent:
+            try:
+                self.parent.reserve(host)
+            except SourceError:
+                with self.lock:
+                    self.requests[group] -= 1
+                raise
 
     def charge(self, size):
+        if self.parent:
+            self.parent.charge(size)
         with self.lock:
+            if self.deadline is not None and time.monotonic() >= self.deadline:
+                raise SourceError('deadline', 'response')
             self.bytes += size
             if self.bytes > self.bytes_limit:
                 raise SourceError('byte_budget', str(self.bytes_limit))
+
+    def result(self, host, *, blocked=False, transient=False):
+        if self.parent:
+            self.parent.result(host, blocked=blocked, transient=transient)
+        group = domain(host)
+        with self.lock:
+            if transient:
+                self.failures[group] += 1
+            else:
+                self.failures[group] = 0
+            if blocked or self.failures[group] >= self.circuit_failures:
+                self.blocked.add(group)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -136,7 +173,7 @@ class SafeClient:
         limit = self.max_bytes if max_bytes is None else min(max_bytes, self.max_bytes)
         supplied_headers = dict(headers or {})
         for attempt in range(self.retries + 1):
-            current, verb, body = url, method, payload
+            current, verb, body, host = url, method, payload, None
             try:
                 for redirect in range(4):
                     host = self.validate(current)
@@ -161,12 +198,14 @@ class SafeClient:
                                 verb, body = 'GET', None
                             continue
                         if status in (401, 403, 429):
-                            self.budget.blocked.add(domain(host))
+                            self.budget.result(host, blocked=True)
                             raise SourceError('access_denied' if status != 429 else 'rate_limited',
                                               public_url(current), status)
                         if status >= 500:
+                            self.budget.result(host, transient=True)
                             raise SourceError('server_error', public_url(current), status)
                         if status >= 400:
+                            self.budget.result(host)
                             return Response(current, status, res.headers, b'')
                         if int(res.headers.get('Content-Length', 0)) > limit:
                             raise SourceError('response_too_large', str(limit))
@@ -180,12 +219,15 @@ class SafeClient:
                             if size > limit:
                                 raise SourceError('response_too_large', str(limit))
                             chunks.append(chunk)
+                        self.budget.result(host)
                         return Response(current, status, res.headers, b''.join(chunks))
                 raise SourceError('redirect_limit', public_url(url))
             except SourceError as exc:
                 if exc.code != 'server_error' or attempt == self.retries:
                     raise
-            except (URLError, TimeoutError, ConnectionError) as exc:
+            except (URLError, TimeoutError, ConnectionError, IncompleteRead, socket.gaierror) as exc:
+                if host is not None:
+                    self.budget.result(host, transient=True)
                 if attempt == self.retries:
                     reason = getattr(exc, 'reason', exc)
                     raise SourceError('transport', type(reason).__name__ + ': ' + str(reason)[:120]) from exc

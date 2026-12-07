@@ -3,3 +3,6 @@ site/
 
 .venv*/
 .pytest_cache/
+
+/.feed-cache/
+/operations.json
