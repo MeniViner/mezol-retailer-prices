@@ -6,6 +6,17 @@ import zipfile
 MAX_XML = 90_000_000
 
 
+def bounded_gzip(data, limit=MAX_XML):
+    """Bound both the wire body and expansion, including concatenated members."""
+    if len(data) > 20_000_000:
+        raise ValueError('Compressed input exceeds limit')
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError('Expanded payload exceeds limit')
+    return raw
+
+
 def unpack(data, limit=MAX_XML):
     if len(data) > 20_000_000: raise ValueError('Compressed input exceeds limit')
     archive = None

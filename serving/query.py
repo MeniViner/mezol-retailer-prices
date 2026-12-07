@@ -305,6 +305,8 @@ class Engine:
         if not isinstance(lines, list) or not 1 <= len(lines) <= MAX_LINES:
             raise ValueError("Invalid basket size")
         request = [basket_line(line) for line in lines]
+        if len({ident for ident, _, _ in request}) != len(request):
+            raise ValueError("Duplicate basket product; combine quantities before quoting")
         clock = instant(at if at is not None else datetime.now(timezone.utc).isoformat())
         if clock < self.manifest["generated_at"]:
             raise ValueError("Basket time precedes this serving snapshot")

@@ -1,12 +1,11 @@
 """Read scoped, complete XML documents before applying any state changes."""
-import gzip
 from hashlib import sha256
-import io
 from datetime import datetime
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile
 from zlib import error as ZlibError
 
 from lxml import etree
+from collector_payload import unpack as unpack_payload
 
 from .model import (
     Batch, FeedError, FILE, KINDS, Row, branch_number, cents, flag, gtin,
@@ -23,19 +22,8 @@ def unpack(data):
     if len(data) > MAX_INPUT:
         raise FeedError("Compressed input exceeds limit")
     try:
-        if data.startswith(b"\x1f\x8b"):
-            with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
-                raw = stream.read(MAX_XML + 1)
-        elif data.startswith(b"PK"):
-            with ZipFile(io.BytesIO(data)) as archive:
-                entries = [entry for entry in archive.infolist() if not entry.is_dir()]
-                if len(entries) != 1 or entries[0].file_size > MAX_XML:
-                    raise FeedError("Expected a ZIP with one bounded document")
-                with archive.open(entries[0]) as stream:
-                    raw = stream.read(MAX_XML + 1)
-        else:
-            raw = data
-    except (OSError, EOFError, BadZipFile, ZlibError, RuntimeError, NotImplementedError) as exc:
+        raw = unpack_payload(data, limit=MAX_XML)
+    except (OSError, EOFError, BadZipFile, ZlibError, RuntimeError, NotImplementedError, ValueError) as exc:
         raise FeedError("Unreadable archive") from exc
     if len(raw) > MAX_XML:
         raise FeedError("XML exceeds limit")

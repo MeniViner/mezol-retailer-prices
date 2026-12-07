@@ -11,7 +11,6 @@ import sys
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit, urljoin
-from urllib.request import Request, urlopen
 
 BASE = 'https://meniviner.github.io/mezol-retailer-prices/'
 DIRECTORY = 'https://meniviner.github.io/mezol-ashkelon-feed/national-directory.json'
@@ -32,11 +31,10 @@ def write(path, value):
 
 
 def fetch(url):
-    with urlopen(Request(url, headers={'User-Agent': 'MeZol-data-audit/1.0'}), timeout=20) as response:
-        data = response.read(LIMIT + 1)
-        if len(data) > LIMIT:
-            raise ValueError('response_too_large')
-        return data
+    from collector_http import Budget, SafeClient
+    client = SafeClient({'meniviner.github.io'}, Budget(requests=4, interval=.12),
+                        timeout=20, max_bytes=LIMIT, retries=0)
+    return client.get(url).raise_for_status().content
 
 
 def official_one(chain, config):
@@ -91,21 +89,8 @@ def official_one(chain, config):
             result['stage'] = 'download'
             raw = adapter.download(ref)
         # Bound decompression before passing XML to the library parser.
-        import gzip, io, zipfile
-        if raw.startswith(b'\x1f\x8b'):
-            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as stream:
-                xml = stream.read(LIMIT + 1)
-        elif raw.startswith(b'PK'):
-            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                files = [f for f in archive.infolist() if not f.is_dir()]
-                if len(files) != 1:
-                    raise ValueError('ambiguous_archive')
-                with archive.open(files[0]) as stream:
-                    xml = stream.read(LIMIT + 1)
-        else:
-            xml = raw
-        if len(xml) > LIMIT or b'<!DOCTYPE' in xml.upper() or b'<!ENTITY' in xml.upper():
-            raise ValueError('unsafe_or_oversized_xml')
+        from collector_payload import unpack
+        xml = unpack(raw, limit=LIMIT)
         result['stage'] = 'parse'
         if chain == 'citymarket:citymarket':
             from portal_lists import citymarket_stores

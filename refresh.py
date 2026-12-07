@@ -187,7 +187,8 @@ def run(chain, direct_only=False, max_requests=1200, *, root=None, budget=None, 
                 path=location(chain,key)
                 data=(root/path).read_bytes() if saved(key,entry) else client.get(BASE+path).raise_for_status().content
                 if hashlib.sha256(data).hexdigest()!=entry["sha256"]: continue
-                bundle=json.loads(gzip.decompress(data))
+                from collector_payload import bounded_gzip
+                bundle=json.loads(bounded_gzip(data))
                 if bundle["key"]!=key or bundle["file"]!=entry["file"]: continue
                 known_packs.update(row[0] for row in bundle["rows"]
                                    if row[6] is False and row[0].isascii() and row[0].isdigit() and barcode(row[0]))
