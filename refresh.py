@@ -139,40 +139,42 @@ def location(chain,key):
     _,sub,num = key.split("|")
     return f"{chain.replace(':','-')}/{int(sub)}-{int(num)}.gz"
 
-def run(chain, direct_only=False, max_requests=1200):
+def run(chain, direct_only=False, max_requests=1200, *, root=None, budget=None, prepared=False):
+    root = ROOT if root is None else root
     cfg = CHAINS[chain]
-    folder = ROOT/chain.replace(":","-")
+    folder = root/chain.replace(":","-")
     folder.mkdir(parents=True,exist_ok=True)
     index = folder/"index.json"
     manifest = {}
-    budget = Budget(requests=max_requests)
+    budget = budget or Budget(requests=max_requests)
     client = SafeClient(hosts_for(chain), budget)
     observations = []
     old_index = json.loads(index.read_bytes()) if index.exists() else {}
-    try:
-        previous = client.get(BASE+folder.name+"/index.json")
-        if previous.is_success:
-            remote = previous.json()
-            # An older serving release must not roll back a newer cached shard.
-            merged = dict(remote.get('stores', {}))
-            for key, entry in old_index.get('stores', {}).items():
-                path = ROOT/location(chain, key)
-                if (path.exists() and fingerprint(path.read_bytes()) == entry.get('sha256') and
-                        (key not in merged or not may_replace(entry, merged[key]))):
-                    merged[key] = entry
-            old_index = {**remote, 'stores':merged}
-        elif previous.status_code != 404: previous.raise_for_status()
-    except (OSError, ValueError):
-        if not old_index: raise
+    if not prepared:
+        try:
+            previous = client.get(BASE+folder.name+"/index.json")
+            if previous.is_success:
+                remote = previous.json()
+                # An older serving release must not roll back a newer cached shard.
+                merged = dict(remote.get('stores', {}))
+                for key, entry in old_index.get('stores', {}).items():
+                    path = root/location(chain, key)
+                    if (path.exists() and fingerprint(path.read_bytes()) == entry.get('sha256') and
+                            (key not in merged or not may_replace(entry, merged[key]))):
+                        merged[key] = entry
+                old_index = {**remote, 'stores':merged}
+            elif previous.status_code != 404: previous.raise_for_status()
+        except (OSError, ValueError):
+            if not old_index: raise
     manifest = dict(old_index.get("stores",{}))
     errors=Counter()
     bindings = {}
     def write_observations():
         report = {'schemaVersion':1, 'chain':chain, 'observedAt':datetime.now(ZoneInfo('Asia/Jerusalem')).isoformat(),
-                  'requestsByDomain':dict(budget.requests), 'transferredBytes':budget.bytes, 'observations':observations}
+                  'requestsByDomain':dict(budget.requests), 'transferredBytes':budget.bytes, 'observations':observations, 'errors':dict(errors)}
         (folder/'observations.json').write_bytes(compact(report))
     def saved(key, entry):
-        path=ROOT/location(chain,key)
+        path=root/location(chain,key)
         return path.exists() and hashlib.sha256(path.read_bytes()).hexdigest()==entry["sha256"]
     known_packs = set()
     if chain=="citymarket:citymarket":
@@ -183,7 +185,7 @@ def run(chain, direct_only=False, max_requests=1200):
             if entry.get("weightFromCatalogue") or entry["source"]!="retailer": continue
             try:
                 path=location(chain,key)
-                data=(ROOT/path).read_bytes() if saved(key,entry) else client.get(BASE+path).raise_for_status().content
+                data=(root/path).read_bytes() if saved(key,entry) else client.get(BASE+path).raise_for_status().content
                 if hashlib.sha256(data).hexdigest()!=entry["sha256"]: continue
                 bundle=json.loads(gzip.decompress(data))
                 if bundle["key"]!=key or bundle["file"]!=entry["file"]: continue
@@ -208,6 +210,7 @@ def run(chain, direct_only=False, max_requests=1200):
             data = reader()
             success(row, 'download', bytes=len(data))
             row['rawSha256'] = fingerprint(data)
+            row['fetchedAt'] = datetime.now(ZoneInfo('Asia/Jerusalem')).isoformat()
             key, blob, entry = branch_file(chain, name, data, provider, bindings, known_packs, row)
             old = manifest.get(key)
             rehydrate = old and old.get('sha256') == entry['sha256'] and not saved(key, old)
@@ -215,12 +218,14 @@ def run(chain, direct_only=False, max_requests=1200):
                 row['decision'] = 'retained_equal_or_newer'
                 return
             entry['sourceUrl'] = public_url(url)
-            path = ROOT/location(chain,key)
+            path = root/location(chain,key)
             temp = path.with_suffix('.tmp')
             temp.write_bytes(blob)
             temp.replace(path)
             manifest[key] = entry
             row['decision'] = 'accepted'
+            row['publishedSha256'] = entry['sha256']
+            row['completedAt'] = datetime.now(ZoneInfo('Asia/Jerusalem')).isoformat()
         except Exception as exc:
             errors[getattr(exc, 'code', type(exc).__name__)] += 1
             if isinstance(exc, UnusablePrices):
@@ -351,7 +356,7 @@ def run(chain, direct_only=False, max_requests=1200):
             success(restoration, 'download', bytes=len(data))
             if fingerprint(data)!=row["sha256"]: raise ValueError("previous branch digest mismatch")
             restoration['decision'] = 'retained_checksum_verified'
-            (ROOT/path).write_bytes(data)
+            (root/path).write_bytes(data)
         except Exception as exc:
             failure(restoration, 'download', exc)
             raise
