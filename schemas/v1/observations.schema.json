@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meniviner.github.io/mezol-retailer-prices/schemas/v1/observations.schema.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "store_key": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]+:[a-z0-9_-]+\\|[0-9]+\\|[0-9]+$"
+          },
+          "provider": {
+            "enum": [
+              "retailer",
+              "archive",
+              "over",
+              "priceil"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "failure",
+              "unchanged"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "source_timestamp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "retained": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "download_ok": {
+            "type": "boolean"
+          },
+          "parse_ok": {
+            "type": "boolean"
+          },
+          "identity_ok": {
+            "type": "boolean"
+          },
+          "stage": {
+            "enum": [
+              "listing",
+              "download",
+              "decompression",
+              "parse",
+              "identity",
+              "publication"
+            ]
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "gln": {
+            "type": "string",
+            "pattern": "^[0-9]{13}$"
+          }
+        },
+        "required": [
+          "store_key",
+          "provider",
+          "outcome",
+          "observed_at",
+          "fetched_at",
+          "source_timestamp",
+          "sha256",
+          "retained",
+          "download_ok",
+          "parse_ok",
+          "identity_ok",
+          "stage",
+          "error_code",
+          "run_id",
+          "gln"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "source_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "enum": [
+              "retailer",
+              "archive",
+              "over",
+              "priceil"
+            ]
+          },
+          "stage": {
+            "enum": [
+              "listing",
+              "download",
+              "decompression",
+              "parse",
+              "identity",
+              "publication"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "partial",
+              "failure",
+              "unsupported"
+            ]
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "request_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes_received": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "source_id",
+          "observed_at",
+          "provider",
+          "stage",
+          "outcome",
+          "error_code",
+          "run_id",
+          "request_count",
+          "bytes_received"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "events"
+  ],
+  "additionalProperties": false
+}

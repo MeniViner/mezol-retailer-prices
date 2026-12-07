@@ -1,0 +1,237 @@
+{
+  "schema_version": "1.0.0",
+  "source_url": "https://www.gov.il/he/pages/bigretailerslist2025up",
+  "title": "Large food retailers for financial year 2025, amendment 2026-07-23",
+  "effective_date": "2026-07-23",
+  "observed_on": "2026-12-07",
+  "retrieval": "Full numbered list exposed by web search index; direct GET returned HTTP 403. Legal names shortened; connected corporations not separate denominator entities.",
+  "scope": "28 numbered food-retailer entities; excludes separate pharmacy roster and section-14 alternative-2 entities. Not a count of stores.",
+  "mapping_policy": "All mappings are candidates based on configured adapter/portal and directory names; no legal-company identifiers verified. No candidate means missing source investigation.",
+  "retailers": [
+    {
+      "roster_id": "food-2025-01",
+      "name": "אלמשדהאוי קינג סטור",
+      "source_candidates": [
+        "bina:kingstore"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-02",
+      "name": "ג.מ מעיין אלפיים (07)",
+      "source_candidates": [
+        "bina:maayan2000"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-03",
+      "name": "גלובל ריטייל ק.י.",
+      "source_candidates": [
+        "carrefour:carrefour"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-04",
+      "name": "דור אלון ניהול מתחמים קמעונאיים",
+      "source_candidates": [
+        "cerberus:doralon"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-05",
+      "name": "היפר כהן",
+      "source_candidates": [
+        "laib:hcohen"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-06",
+      "name": "וואלט אופריישנס סרוויסס ישראל",
+      "source_candidates": [
+        "wolt:wolt"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-07",
+      "name": "ויקטורי רשת סופרמרקטים",
+      "source_candidates": [
+        "laib:victory"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-08",
+      "name": "זול ובגדול",
+      "source_candidates": [
+        "bina:zolvebegadol"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-09",
+      "name": "טיב טעם רשתות",
+      "source_candidates": [
+        "cerberus:tivtaam"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-10",
+      "name": "כ.נ מחסני השוק",
+      "source_candidates": [
+        "laib:mshuk"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-11",
+      "name": "כל בו חצי חינם",
+      "source_candidates": [
+        "hazihinam:hazihinam"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-12",
+      "name": "מ. יוחננוף ובניו (1988)",
+      "source_candidates": [
+        "cerberus:yohananof"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-13",
+      "name": "מרב-מזון כל",
+      "source_candidates": [
+        "cerberus:osherad"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-14",
+      "name": "ניצת הדובדבן כנפי נשרים",
+      "source_candidates": [],
+      "mapping_status": "unmapped"
+    },
+    {
+      "roster_id": "food-2025-15",
+      "name": "נתיב החסד סופר חסד",
+      "source_candidates": [
+        "netivhesed:netivhesed"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-16",
+      "name": "סאלח דאבח ובניו",
+      "source_candidates": [
+        "cerberus:salachd"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-17",
+      "name": "סופר ספיר",
+      "source_candidates": [
+        "bina:supersapir"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-18",
+      "name": "סופר ברקת קמעונאות",
+      "source_candidates": [
+        "bina:superbareket"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-19",
+      "name": "סטופ מרקט",
+      "source_candidates": [
+        "cerberus:stop_market"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-20",
+      "name": "פוליצר חדרה (1982)",
+      "source_candidates": [
+        "cerberus:politzer"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-21",
+      "name": "פז חברת נפט (פרשמרקט)",
+      "source_candidates": [
+        "cerberus:paz_bo",
+        "cerberus:freshmarket"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-22",
+      "name": "קבוצת סיטי מרקט – יוסף שוורץ",
+      "source_candidates": [
+        "citymarket:citymarket",
+        "bina:citymarketkiryatgat"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-23",
+      "name": "קיי.טי. יבוא ושיווק",
+      "source_candidates": [
+        "kt:kt",
+        "bina:ktshivuk"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-24",
+      "name": "קשת טעמים",
+      "source_candidates": [
+        "cerberus:keshet"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-25",
+      "name": "רשת חנויות רמי לוי שיווק השקמה 2006",
+      "source_candidates": [
+        "cerberus:ramilevi"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-26",
+      "name": "שופרסל",
+      "source_candidates": [
+        "shufersal:shufersal"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-27",
+      "name": "שפע ברכת השם",
+      "source_candidates": [
+        "bina:shefabirkathashem"
+      ],
+      "mapping_status": "candidate"
+    },
+    {
+      "roster_id": "food-2025-28",
+      "name": "שוק העיר (ט.ע.מ.ס)",
+      "source_candidates": [
+        "bina:shuk-hayir"
+      ],
+      "mapping_status": "candidate"
+    }
+  ]
+}

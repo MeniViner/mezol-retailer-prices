@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meniviner.github.io/mezol-retailer-prices/schemas/v1/identity-registry.schema.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "stores": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "source_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subchain_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gln": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canonical_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "candidate_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identity_status": {
+            "enum": [
+              "resolved",
+              "unresolved",
+              "ambiguous"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "in_directory": {
+            "type": "boolean"
+          },
+          "in_official_stores": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "store_type_raw": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ]
+          },
+          "physical_status": {
+            "const": "unknown"
+          },
+          "closure_status": {
+            "const": "unknown"
+          },
+          "metadata_source": {
+            "enum": [
+              "retailer_stores",
+              "national_directory",
+              "unknown"
+            ]
+          },
+          "classification_hints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missing_metadata": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source_id",
+          "subchain_id",
+          "store_id",
+          "gln",
+          "canonical_id",
+          "candidate_id",
+          "identity_status",
+          "issues",
+          "published",
+          "in_directory",
+          "in_official_stores",
+          "name",
+          "address",
+          "city",
+          "store_type_raw",
+          "physical_status",
+          "closure_status",
+          "metadata_source",
+          "classification_hints",
+          "missing_metadata"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "collisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "identity": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "identity",
+          "keys"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "aliases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "rejected",
+              "unverified",
+              "verified"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "status",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "duplicate_address_candidates": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "stores",
+    "collisions",
+    "aliases",
+    "duplicate_address_candidates"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meniviner.github.io/mezol-retailer-prices/schemas/v1/health.schema.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "healthy",
+        "degraded",
+        "failed"
+      ]
+    },
+    "thresholds": {
+      "type": "object",
+      "properties": {
+        "fresh_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "stale_hours": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "future_tolerance_minutes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "fresh_hours",
+        "stale_hours",
+        "future_tolerance_minutes"
+      ],
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "availability": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "freshness": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "retained": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "identity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "availability",
+        "freshness",
+        "provenance",
+        "retained",
+        "identity"
+      ],
+      "additionalProperties": false
+    },
+    "stores": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "fresh",
+              "aging",
+              "stale",
+              "future",
+              "unknown"
+            ]
+          },
+          "source_timestamp": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "age_hours": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_any_success_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_direct_success_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "retained": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "observation_errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availability": {
+            "enum": [
+              "indexed_unverified",
+              "verified",
+              "missing",
+              "unavailable",
+              "invalid"
+            ]
+          },
+          "provenance": {
+            "enum": [
+              "retailer",
+              "archive",
+              "over",
+              "priceil",
+              "unknown"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "canonical_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identity_status": {
+            "enum": [
+              "resolved",
+              "unresolved",
+              "ambiguous"
+            ]
+          },
+          "manifest_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records_claimed": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verification_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "source_timestamp",
+          "age_hours",
+          "fetched_at",
+          "last_any_success_at",
+          "last_direct_success_at",
+          "retained",
+          "observation_errors",
+          "availability",
+          "provenance",
+          "observed_at",
+          "canonical_id",
+          "identity_status",
+          "manifest_checked_at",
+          "records_claimed",
+          "sha256",
+          "verification_error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "status",
+    "thresholds",
+    "summary",
+    "stores"
+  ],
+  "additionalProperties": false
+}

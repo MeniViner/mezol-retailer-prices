@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "events": [
+    {
+      "store_key": "test:chain|1|1",
+      "gln": "7290027600007",
+      "provider": "retailer",
+      "outcome": "success",
+      "observed_at": "2026-12-07T12:01:00Z",
+      "fetched_at": "2026-12-07T12:00:00Z",
+      "source_timestamp": "2026-12-07T08:00:00Z",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "retained": false,
+      "download_ok": true,
+      "parse_ok": true,
+      "identity_ok": true,
+      "stage": "publication",
+      "error_code": null,
+      "run_id": "synthetic-example-only"
+    }
+  ],
+  "source_events": [
+    {
+      "source_id": "test:chain",
+      "provider": "retailer",
+      "observed_at": "2026-12-07T12:01:00Z",
+      "stage": "listing",
+      "outcome": "success",
+      "error_code": null,
+      "run_id": "synthetic-example-only",
+      "request_count": 2,
+      "bytes_received": 1024
+    }
+  ]
+}
