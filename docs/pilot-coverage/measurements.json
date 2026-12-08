@@ -1,0 +1,829 @@
+{
+  "schemaVersion": 1,
+  "scope": "Seven failed H samples only; one PriceFull per source, no publication and no national denominator claim",
+  "baselineCommit": "db2669b78688ee8aa3d8f32c1b4ac1aea82c6896",
+  "branch": "codex/mezol-pilot-coverage",
+  "comparison": {
+    "beforeStartedAt": "2026-12-08T02:30:47.217625+02:00",
+    "beforeFinishedAt": "2026-12-08T02:31:25.120383+02:00",
+    "afterStartedAt": "2026-12-08T02:34:33.251117+02:00",
+    "afterFinishedAt": "2026-12-08T02:35:07.718288+02:00",
+    "beforeEligibleSources": 0,
+    "afterEligibleSources": 1,
+    "timezone": "Asia/Jerusalem"
+  },
+  "budget": {
+    "maxRequests": 65,
+    "maxPerDomain": 24,
+    "maxTransferredBytes": 25000000,
+    "intervalSeconds": 1.5,
+    "requestTimeoutSeconds": 12,
+    "retries": 0,
+    "phaseDeadlinesSeconds": [
+      360,
+      180,
+      120,
+      240
+    ],
+    "accounting": "Counts/bytes restored cumulatively between sequential phases; no concurrent processes. Phase gaps exceeded domain intervals.",
+    "actualRequests": 33,
+    "actualRequestsByDomain": {
+      "laibcatalog.co.il": 7,
+      "publishedprices.co.il": 12,
+      "list-files.w5871031-kt.workers.dev": 2,
+      "kt-prices.s3.eu-central-003.backblazeb2.com": 2,
+      "wm-gateway.wolt.com": 6,
+      "www.citymarket-shops.co.il": 4
+    },
+    "actualTransferredBytes": 1366940,
+    "requestsByPhase": [
+      14,
+      1,
+      4,
+      14
+    ]
+  },
+  "sources": [
+    {
+      "chain": "laib:victory",
+      "before": {
+        "chain": "laib:victory",
+        "observedAt": "2026-12-08T02:30:47+02:00",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "StopIteration",
+            "detail": ""
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          }
+        },
+        "httpResponses": [
+          {
+            "method": "GET",
+            "url": "https://laibcatalog.co.il/webapi/api/getfiles",
+            "status": 200,
+            "bytes": 2,
+            "seconds": 6.217,
+            "time": "2026-12-08T02:30:53.441464+02:00",
+            "rowCount": 0
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "laib:victory",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:34:33+02:00",
+        "url": "https://laibcatalog.co.il/victory/index.html",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "no_eligible_pricefull",
+            "detail": "no_eligible_pricefull: laib:victory: candidates=0, stale=0, invalid_filename=0, wrong_gln=0"
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          }
+        },
+        "requests": 1,
+        "transferredBytes": 2,
+        "completedAt": "2026-12-08T02:34:40+02:00",
+        "durationSeconds": 7.091
+      }
+    },
+    {
+      "chain": "laib:mshuk",
+      "before": {
+        "chain": "laib:mshuk",
+        "observedAt": "2026-12-08T02:30:53+02:00",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "StopIteration",
+            "detail": ""
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          }
+        },
+        "httpResponses": [
+          {
+            "method": "GET",
+            "url": "https://laibcatalog.co.il/webapi/api/getfiles",
+            "status": 200,
+            "bytes": 2,
+            "seconds": 7.73,
+            "time": "2026-12-08T02:31:01.176655+02:00",
+            "rowCount": 0
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "laib:mshuk",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:34:40+02:00",
+        "url": "https://laibcatalog.co.il/mshuk/index.html",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "no_eligible_pricefull",
+            "detail": "no_eligible_pricefull: laib:mshuk: candidates=0, stale=0, invalid_filename=0, wrong_gln=0"
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          }
+        },
+        "requests": 1,
+        "transferredBytes": 2,
+        "completedAt": "2026-12-08T02:34:47+02:00",
+        "durationSeconds": 6.695
+      }
+    },
+    {
+      "chain": "cerberus:osherad",
+      "before": {
+        "chain": "cerberus:osherad",
+        "observedAt": "2026-12-08T02:31:01+02:00",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "StopIteration",
+            "detail": ""
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          }
+        },
+        "httpResponses": [
+          {
+            "method": "GET",
+            "url": "https://url.publishedprices.co.il/login",
+            "status": 200,
+            "bytes": 9445,
+            "seconds": 0.097,
+            "time": "2026-12-08T02:31:01.276460+02:00"
+          },
+          {
+            "method": "POST",
+            "url": "https://url.publishedprices.co.il/login/user",
+            "status": 200,
+            "bytes": 44304,
+            "seconds": 3.049,
+            "time": "2026-12-08T02:31:04.325934+02:00"
+          },
+          {
+            "method": "POST",
+            "url": "https://url.publishedprices.co.il/file/json/dir",
+            "status": 200,
+            "bytes": 70,
+            "seconds": 1.479,
+            "time": "2026-12-08T02:31:05.805473+02:00",
+            "rowCount": 0
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "cerberus:osherad",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:34:47+02:00",
+        "url": "https://url.publishedprices.co.il/login",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "no_eligible_pricefull",
+            "detail": "no_eligible_pricefull: cerberus:osherad: candidates=0, stale=0, invalid_filename=0, wrong_gln=0"
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          }
+        },
+        "requests": 4,
+        "transferredBytes": 53817,
+        "completedAt": "2026-12-08T02:34:59+02:00",
+        "durationSeconds": 12.111
+      }
+    },
+    {
+      "chain": "laib:hcohen",
+      "before": {
+        "chain": "laib:hcohen",
+        "observedAt": "2026-12-08T02:31:05+02:00",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "transport",
+            "detail": "transport: TimeoutError: timed out"
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          }
+        },
+        "httpResponses": []
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "laib:hcohen",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:34:59+02:00",
+        "url": "https://laibcatalog.co.il/hcohen/index.html",
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "no_eligible_pricefull",
+            "detail": "no_eligible_pricefull: laib:hcohen: candidates=0, stale=0, invalid_filename=0, wrong_gln=0"
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "no_eligible_pricefull"
+          }
+        },
+        "requests": 1,
+        "transferredBytes": 2,
+        "completedAt": "2026-12-08T02:35:00+02:00",
+        "durationSeconds": 1.011
+      }
+    },
+    {
+      "chain": "kt:kt",
+      "before": {
+        "chain": "kt:kt",
+        "observedAt": "2026-12-08T02:31:17+02:00",
+        "stages": {
+          "listing": {
+            "status": "ok"
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 16312
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 200412
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "kt:kt|1|1"
+          }
+        },
+        "file": "PriceFull5144744100002-001-001-20261208-000001.xml.gz",
+        "itemCount": 277,
+        "xmlIdentity": {
+          "chainId": "5144744100002",
+          "subChainId": "1",
+          "storeId": "1"
+        },
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics"
+        },
+        "httpResponses": [
+          {
+            "method": "GET",
+            "url": "https://list-files.w5871031-kt.workers.dev/",
+            "status": 200,
+            "bytes": 7311,
+            "seconds": 0.349,
+            "time": "2026-12-08T02:31:18.175569+02:00"
+          },
+          {
+            "method": "GET",
+            "url": "https://kt-prices.s3.eu-central-003.backblazeb2.com/PriceFull5144744100002-001-001-20261208-000001.xml.gz",
+            "status": 200,
+            "bytes": 16312,
+            "seconds": 0.841,
+            "time": "2026-12-08T02:31:19.043856+02:00"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "kt:kt",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:35:00+02:00",
+        "url": "https://kt-prices.s3.eu-central-003.backblazeb2.com/PriceFull5144744100002-001-001-20261208-000001.xml.gz",
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 16312
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 200412
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "kt:kt|1|1"
+          }
+        },
+        "file": "PriceFull5144744100002-001-001-20261208-000001.xml.gz",
+        "sourceEffectiveAt": "2026-12-08T00:00:01+02:00",
+        "rawSha256": "04e019c73ed7225eddbce5339c11161cb9951b97621b3bdd253f24b9265f5382",
+        "downloadedBytes": 16312,
+        "xmlIdentity": {
+          "chainId": "5144744100002",
+          "subChainId": "1",
+          "storeId": "1"
+        },
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics",
+          "rows": 0
+        },
+        "requests": 2,
+        "transferredBytes": 23623,
+        "completedAt": "2026-12-08T02:35:01+02:00",
+        "durationSeconds": 1.266
+      }
+    },
+    {
+      "chain": "wolt:wolt",
+      "before": {
+        "chain": "wolt:wolt",
+        "observedAt": "2026-12-08T02:31:19+02:00",
+        "stages": {
+          "listing": {
+            "status": "ok"
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 327430
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3628622
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "wolt:wolt|0|26"
+          }
+        },
+        "file": "PriceFull7290058249350-000-026-20261208-000039.gz",
+        "itemCount": 5229,
+        "xmlIdentity": {
+          "chainId": "7290058249350",
+          "subChainId": "0",
+          "storeId": "26"
+        },
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics"
+        },
+        "httpResponses": [
+          {
+            "method": "GET",
+            "url": "https://wm-gateway.wolt.com/isr-prices/public/v1/index.html",
+            "status": 200,
+            "bytes": 5284,
+            "seconds": 0.271,
+            "time": "2026-12-08T02:31:19.334552+02:00"
+          },
+          {
+            "method": "GET",
+            "url": "https://wm-gateway.wolt.com/isr-prices/public/v1/2026-12-08.html",
+            "status": 200,
+            "bytes": 11303,
+            "seconds": 1.435,
+            "time": "2026-12-08T02:31:20.769954+02:00"
+          },
+          {
+            "method": "GET",
+            "url": "https://wm-gateway.wolt.com/isr-prices/public/v1/download/2026-12-08/PriceFull7290058249350-000-026-20261208-000039.gz",
+            "status": 200,
+            "bytes": 327430,
+            "seconds": 1.768,
+            "time": "2026-12-08T02:31:22.540081+02:00"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "wolt:wolt",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:35:01+02:00",
+        "url": "https://wm-gateway.wolt.com/isr-prices/public/v1/download/2026-12-08/PriceFull7290058249350-000-026-20261208-000039.gz",
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 327430
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3628622
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "wolt:wolt|0|26",
+            "rows": 5170
+          }
+        },
+        "file": "PriceFull7290058249350-000-026-20261208-000039.gz",
+        "sourceEffectiveAt": "2026-12-08 00:00:39",
+        "rawSha256": "ef4a63a881576cfc6984709fc6d404e9e3298630e4d44af833fd115da032eff3",
+        "downloadedBytes": 327430,
+        "xmlIdentity": {
+          "chainId": "7290058249350",
+          "subChainId": "0",
+          "storeId": "26"
+        },
+        "weightDeclaration": {
+          "field": "blsWeighted",
+          "retailer": "wolt:wolt",
+          "acceptedRows": 5170
+        },
+        "publication": {
+          "status": "eligible",
+          "rows": 5170
+        },
+        "requests": 3,
+        "transferredBytes": 344017,
+        "completedAt": "2026-12-08T02:35:05+02:00",
+        "durationSeconds": 3.731
+      }
+    },
+    {
+      "chain": "citymarket:citymarket",
+      "before": {
+        "chain": "citymarket:citymarket",
+        "observedAt": "2026-12-08T02:31:22+02:00",
+        "stages": {
+          "listing": {
+            "status": "ok"
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 164493
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3335209
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "citymarket:citymarket|0|8"
+          }
+        },
+        "file": "PriceFull7290000000003-000-008-20261208-004609.gz",
+        "itemCount": 3939,
+        "xmlIdentity": {
+          "chainId": "7290000000003",
+          "subChainId": "0",
+          "storeId": "8"
+        },
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics"
+        },
+        "httpResponses": [
+          {
+            "method": "GET",
+            "url": "https://www.citymarket-shops.co.il/",
+            "status": 200,
+            "bytes": 66490,
+            "seconds": 1.927,
+            "time": "2026-12-08T02:31:24.579191+02:00"
+          },
+          {
+            "method": "GET",
+            "url": "https://www.citymarket-shops.co.il/downloadFile/e19a4d12-ce40-4255-aaac-da7ba888bc12",
+            "status": 200,
+            "bytes": 164493,
+            "seconds": 0.447,
+            "time": "2026-12-08T02:31:25.029864+02:00"
+          }
+        ]
+      },
+      "after": {
+        "schemaVersion": 1,
+        "chain": "citymarket:citymarket",
+        "source": "retailer",
+        "observedAt": "2026-12-08T02:35:05+02:00",
+        "url": "https://www.citymarket-shops.co.il/downloadFile/e19a4d12-ce40-4255-aaac-da7ba888bc12",
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 164493
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3335209
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "citymarket:citymarket|0|8"
+          }
+        },
+        "file": "PriceFull7290000000003-000-008-20261208-004609.gz",
+        "sourceEffectiveAt": "2026-12-08T00:46:09+02:00",
+        "rawSha256": "e47bb5bd81fc85e49146aa19777e64f5064fe67622c32731154583ab43ef973f",
+        "downloadedBytes": 164493,
+        "xmlIdentity": {
+          "chainId": "7290000000003",
+          "subChainId": "0",
+          "storeId": "8"
+        },
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics",
+          "rows": 0
+        },
+        "requests": 2,
+        "transferredBytes": 230983,
+        "completedAt": "2026-12-08T02:35:07+02:00",
+        "durationSeconds": 2.513
+      }
+    }
+  ],
+  "listingChecks": {
+    "victory": {
+      "response": {
+        "url": "https://laibcatalog.co.il/victory/index.html",
+        "status": 200,
+        "bytes": 7555,
+        "time": "2026-12-08T02:32:07.727679+02:00"
+      },
+      "apiFromInlineJavaScript": "https://laibcatalog.co.il/webapi/api/getfiles?edi=7290696200003",
+      "dateOrHistorySelectorFound": false,
+      "baselineBody": "[]"
+    },
+    "mahShuk": {
+      "baselineBody": "[]"
+    },
+    "osherAd": {
+      "unfilteredListingStartedAt": "2026-12-08T02:33:10.979909+02:00",
+      "files": [
+        {
+          "name": "Stores7290103152017-000-20261207-080500.xml",
+          "type": "Stores",
+          "timestamp": "2026-12-07T08:05:00"
+        },
+        {
+          "name": "Stores7290103152017-000-20261206-080500.xml",
+          "type": "Stores",
+          "timestamp": "2026-12-06T08:05:00"
+        }
+      ],
+      "baselineFilteredBody": {
+        "aaData": [],
+        "iTotalDisplayRecords": "0",
+        "iTotalRecords": "2",
+        "sEcho": 0
+      },
+      "storesDownloaded": false
+    }
+  },
+  "weightInspection": {
+    "wolt:wolt": {
+      "field": "blsWeighted",
+      "zero": 5171,
+      "one": 58,
+      "accepted": 5170,
+      "rejectedZeroPrice": 1,
+      "rejectedAmbiguousWeightedGramBasis": 58
+    },
+    "kt:kt": {
+      "items": 277,
+      "explicitWeightDeclarations": 0
+    },
+    "citymarket:citymarket": {
+      "items": 3939,
+      "explicitWeightDeclarations": 0,
+      "knownPackCatalogueUsed": false
+    }
+  },
+  "sameByteReplay": [
+    {
+      "chain": "kt:kt",
+      "file": "PriceFull5144744100002-001-001-20261208-000001.xml.gz",
+      "rawSha256": "04e019c73ed7225eddbce5339c11161cb9951b97621b3bdd253f24b9265f5382",
+      "before": {
+        "eligible": false,
+        "reason": "missing_weight_semantics"
+      },
+      "after": {
+        "eligible": false,
+        "reason": "missing_weight_semantics"
+      },
+      "sameBytesInSecondLiveRound": true
+    },
+    {
+      "chain": "wolt:wolt",
+      "file": "PriceFull7290058249350-000-026-20261208-000039.gz",
+      "rawSha256": "ef4a63a881576cfc6984709fc6d404e9e3298630e4d44af833fd115da032eff3",
+      "before": {
+        "eligible": false,
+        "reason": "missing_weight_semantics"
+      },
+      "after": {
+        "eligible": true,
+        "key": "wolt:wolt|0|26",
+        "rows": 5170,
+        "normalizedSha256": "c8698489f0dc3f2a8c9359ad429441102a6740d275262620bbfe91640df1ba49",
+        "weightFieldAlias": "blsWeighted",
+        "sourceEffectiveAt": "2026-12-08T00:00:39+02:00"
+      },
+      "sameBytesInSecondLiveRound": true
+    },
+    {
+      "chain": "citymarket:citymarket",
+      "file": "PriceFull7290000000003-000-008-20261208-004609.gz",
+      "rawSha256": "e47bb5bd81fc85e49146aa19777e64f5064fe67622c32731154583ab43ef973f",
+      "before": {
+        "eligible": false,
+        "reason": "missing_weight_semantics"
+      },
+      "after": {
+        "eligible": false,
+        "reason": "missing_weight_semantics"
+      },
+      "sameBytesInSecondLiveRound": true
+    }
+  ],
+  "clockNote": "The second live Wolt observation retains its original naive sourceEffectiveAt. Final code now uses the offset-aware manifest value, proven by sameByteReplay and focused eligible/blocked probe tests. observedAt/completedAt are observation clocks, not source freshness.",
+  "validation": {
+    "command": ".venv/bin/python -m pytest -q tests/test_collectors.py tests/test_pilot_coverage.py",
+    "passed": 64,
+    "failed": 0,
+    "seconds": 0.21,
+    "syntheticFixtures": true,
+    "fallbackCases": [
+      "newer valid Wolt accepted",
+      "unknown weight preserves exact old shard",
+      "empty listing preserves exact old shard",
+      "older file preserves exact old shard"
+    ]
+  },
+  "ashkelon": {
+    "modified": false,
+    "head": "f90104759dfceef0ed4565aea010d95867ffe5d0",
+    "pullRequestNeeded": false
+  }
+}
