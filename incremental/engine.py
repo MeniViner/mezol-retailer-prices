@@ -38,6 +38,9 @@ CREATE TABLE IF NOT EXISTS retrieval (
     resource TEXT PRIMARY KEY, etag TEXT, last_modified TEXT
 );
 CREATE TABLE IF NOT EXISTS clock (id INTEGER PRIMARY KEY CHECK (id = 1), at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS applied_observations (
+    scope TEXT PRIMARY KEY, observed_at TEXT NOT NULL
+);
 """
 
 
@@ -209,6 +212,9 @@ class Engine:
             self.db.execute("""DELETE FROM rows WHERE family=? AND scope=?
                                 AND value IS NULL AND published_at<=?""", (*params, batch.published_at))
         self.db.execute("INSERT INTO slots VALUES (?,?,?,?)", (*slot, self._semantic_hash(batch)))
+        self.db.execute("""INSERT INTO applied_observations VALUES (?,?)
+                           ON CONFLICT(scope) DO UPDATE SET observed_at=max(observed_at,excluded.observed_at)""",
+                        (scope, batch.source.observed_at))
         self.db.execute("INSERT INTO fingerprints VALUES (?,?,?,?)", fingerprint)
         return result
 
@@ -267,6 +273,28 @@ class Engine:
                                AND ends_at<=? AND observed_at<=?""", (at, at))
             self.db.execute("INSERT OR REPLACE INTO clock VALUES (1,?)", (at,))
             return len(due)
+
+    def full_publications(self, family, scope):
+        """Publication times of accepted full files, suitable for baseline-day reporting."""
+        kind = {"price": "PriceFull", "promo": "PromoFull", "stores": "Stores"}[family]
+        return [row[0] for row in self.db.execute(
+            "SELECT published_at FROM slots WHERE kind=? AND scope=? ORDER BY published_at",
+            (kind, compact(scope)),
+        )]
+
+    def snapshot_clock(self, scope):
+        """Latest retained evidence time, including a transition whose row was removed."""
+        scope_key = compact(scope)
+        rows = self.db.execute("SELECT MAX(observed_at) FROM rows WHERE scope=?", (scope_key,)).fetchone()[0]
+        # A dedicated workspace binds all history to one store.
+        history = self.db.execute(
+            "SELECT MAX(observed_at) FROM history WHERE retailer=? AND json_extract(event,'$.scope')=json(?)",
+            (scope[0], scope_key),
+        ).fetchone()[0]
+        applied = self.db.execute(
+            "SELECT observed_at FROM applied_observations WHERE scope=?", (scope_key,)
+        ).fetchone()
+        return max((stamp for stamp in (rows, history, applied[0] if applied else None) if stamp), default=None)
 
     def current(self, family, scope, *, include_expired=False):
         for row in self.db.execute("""SELECT * FROM rows WHERE family=? AND scope=? AND value IS NOT NULL
