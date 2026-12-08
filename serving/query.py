@@ -182,8 +182,10 @@ def promotion_result(record, raw_offer, product, at, quantity, shopper, is_fresh
         # Scope was validated on assembly. Offers are never joined across stores.
         result = quote(record, price, at=at, quantity=quantity, **shopper)
         status, offer_cents = result.status, result.offer_total_cents
+    reasons = [] if status == "eligible" else (terms["unsupported_reasons"] or [status])
     return {"terms": terms, "eligibility": status, "offer_total_cents": offer_cents,
-            "source_timestamp": record["source_timestamp"], "provenance": record["provenance"]}
+            "reason_codes": reasons, "source_timestamp": record["source_timestamp"],
+            "provenance": record["provenance"]}
 
 
 def price_result(raw_offer, store, product, promo_records, at, thresholds, quantity, unit, shopper):
@@ -224,9 +226,18 @@ def price_result(raw_offer, store, product, promo_records, at, thresholds, quant
         promo_status = "unattributed_conditions_present"
     else:
         promo_status = "no_linked_offers"
+    eligible = [offer for offer in promos if offer["eligibility"] == "eligible"]
+    winner = min(eligible, key=lambda offer: (
+        offer["offer_total_cents"], offer["terms"]["promotion_id"]
+    ), default=None)
+    for offer in eligible:
+        if offer is not winner:
+            offer["reason_codes"] = ["alternative_not_stacked"]
     return {**result, "price_status": "listed", "missing_reason": None, "freshness": source_freshness,
             "quantity_status": "supported" if basis == unit else "basis_unverified_or_mismatched",
-            "promotion_status": promo_status, "promotion_freshness": promo_freshness, "promotions": promos}
+            "promotion_status": promo_status, "promotion_freshness": promo_freshness, "promotions": promos,
+            "selected_promotion_id": winner["terms"]["promotion_id"] if winner else None,
+            "checkout_estimate_cents": winner["offer_total_cents"] if winner else result["line_total_cents"]}
 
 
 class Engine:
@@ -345,7 +356,18 @@ class Engine:
                          for key, info in stores.items()}
             result.append({"product_id": ident, "product": product, "quantity": decimal_string(quantity),
                            "unit": unit, "stores": per_store})
-        return self._response(at=clock, currency="ILS", stores=stores, unresolved_stores=quarantine, lines=result)
+        comparisons = {}
+        for key in stores:
+            cells = [line["stores"][key] for line in result]
+            complete = all(cell["line_total_cents"] is not None for cell in cells)
+            comparisons[key] = {
+                "complete": complete,
+                "shelf_total_cents": sum(cell["line_total_cents"] for cell in cells) if complete else None,
+                "checkout_estimate_cents": sum(cell["checkout_estimate_cents"] for cell in cells) if complete else None,
+                "stacking": "one_offer_per_line",
+            }
+        return self._response(at=clock, currency="ILS", stores=stores, unresolved_stores=quarantine,
+                              lines=result, comparisons=comparisons)
 
     def history(self, ident, regions, *, store_ids=None, since=None, until=None, limit=100):
         product_id(ident)

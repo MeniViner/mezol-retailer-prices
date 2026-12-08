@@ -1,6 +1,7 @@
 """Preserve retailer promotion terms and quote only supported offers."""
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
+import re
 
 from .model import FeedError, cents, compact, flag, identifier, quantity, source_time, instant
 from .xml_fields import fields, tag, tree, value
@@ -113,7 +114,29 @@ def parse_groups(f, issues, basket):
     return sorted(groups, key=compact)
 
 
-def safe_rule(groups, f, club_id, issues):
+GOOD_PHARM_PACK = re.compile(
+    r"(?:^|\s)([2-9]|[1-9][0-9])\s*ב\s*[-–־]?\s*([0-9]+(?:\.[0-9]{1,2})?)"
+    r"""\s*(?:ש["״']?ח|₪)?\s*$"""
+)
+UNSTRUCTURED_GOOD_PHARM = re.compile(r"מועדון|לחברי|בקני|מותנה|קופון|בלבד|מתנה|בהצגת|מינימום|בכפוף|בצירוף")
+
+
+def good_pharm_pack(scope, group, item, fields, club_id):
+    """Corroborate the Bina header quantity with the published item rule and description."""
+    if (scope[:2] != ("bina:goodpharm", "7290058197699") or club_id != "0"
+            or group["minimum_basket_cents"] or item["reward_type"] != "1"
+            or item["weighted"] is not False or item["gift"] is True):
+        return False
+    description = value(fields, "promotiondescription") or ""
+    match = GOOD_PHARM_PACK.search(description)
+    if not match or UNSTRUCTURED_GOOD_PHARM.search(description):
+        return False
+    minimum = quantity(value(fields, "isgiftitem"), "Bina promotion header quantity")
+    return (minimum == match[1] == item["minimum_quantity"]
+            and cents(match[2], "description price") == item["offer_price_cents"])
+
+
+def safe_rule(scope, groups, f, club_id, issues):
     if len(groups) != 1 or len(groups[0]["items"]) != 1:
         issues.add("mixed_products_or_groups")
         return None
@@ -126,7 +149,8 @@ def safe_rule(groups, f, club_id, issues):
         issues.add("unsupported_quantity")
     # Some grouped feeds put a numeric threshold in the header IsGiftItem.
     # Its positive values have no stable meaning across feeds.
-    if value(f, "isgiftitem") not in (None, "0", "false", "False"):
+    if (value(f, "isgiftitem") not in (None, "0", "false", "False")
+            and not good_pharm_pack(scope, groups[0], item, f, club_id)):
         issues.add("unverified_gift_condition")
     if any(value(f, name) not in (None, "0") for name in ("promotiondays", "redemptionlimit")):
         issues.add("additional_limits")
@@ -175,7 +199,7 @@ def raw_terms(node):
     return raw
 
 
-def normalize_promotion(node, code):
+def normalize_promotion(node, code, scope=()):
     endpoints = {}
     for endpoint in ("start", "end"):
         names = {f"promotion{endpoint}{suffix}" for suffix in ("datetime", "date", "hour")}
@@ -184,7 +208,7 @@ def normalize_promotion(node, code):
         except FeedError:
             endpoints[endpoint] = None
     try:
-        return _normalize(node, fields(node, HEADER_FIELDS), code, **endpoints)
+        return _normalize(node, fields(node, HEADER_FIELDS), code, scope, **endpoints)
     except FeedError:
         # A verified ID and validity window can still carry opaque rules.
         return {
@@ -196,7 +220,7 @@ def normalize_promotion(node, code):
         }
 
 
-def _normalize(node, f, code, start, end):
+def _normalize(node, f, code, scope, start, end):
     issues = set()
     if not start or not end or start >= end:
         issues.add("unverified_validity_window")
@@ -213,7 +237,7 @@ def _normalize(node, f, code, start, end):
                                "MinNoOfItemOffered")
     basket = cents(value(f, "minpurchaseamount", "minpurchaseamnt"), "MinPurchaseAmount")
     groups = parse_groups(f, issues, basket)
-    rule = safe_rule(groups, f, club_id, issues)
+    rule = safe_rule(scope, groups, f, club_id, issues)
     return {
         "promotion_id": code,
         "description": value(f, "promotiondescription"),
