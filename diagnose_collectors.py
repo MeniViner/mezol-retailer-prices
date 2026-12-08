@@ -10,6 +10,9 @@ from collector_contract import observation, success, failure, fingerprint
 from portal_lists import PORTALS, published
 from refresh import CHAINS, TODAY, identity, unpack, branch_file, UnusablePrices
 from carrefour_ids import store_bindings
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import time
 
 EXTRA_HOSTS = {'url.publishedprices.co.il', 'pricesprodpublic.blob.core.windows.net',
                'hazihinamprod01.blob.core.windows.net', 'list-files.w5871031-kt.workers.dev',
@@ -20,16 +23,17 @@ def hosts_for(chain):
     return {urlsplit(CHAINS[chain]['portal']).hostname} | EXTRA_HOSTS
 
 
-def probe(chain, budget, fixed=False):
+def probe(chain, budget, fixed=False, timeout=8):
     cfg = CHAINS[chain]
     row = observation(chain, 'retailer', cfg['portal'])
-    client = SafeClient(hosts_for(chain), budget, timeout=8, retries=0)
+    client = SafeClient(hosts_for(chain), budget, timeout=timeout, retries=0)
     start_requests, start_bytes = sum(budget.requests.values()), budget.bytes
+    started = time.monotonic()
     stage, bindings = 'listing', {}
     try:
         if fixed:
             from retailer_sources import discover
-            refs, adapter = discover(chain, client, TODAY, max_files=1)
+            refs, adapter = discover(chain, client, datetime.now(ZoneInfo('Asia/Jerusalem')).date(), max_files=1)
             name, url = next(iter(refs))
         elif chain in PORTALS or chain == 'kt:kt':
             name, url = next(published(chain, client, TODAY))
@@ -39,6 +43,9 @@ def probe(chain, budget, fixed=False):
             ref = next(adapter.iter_files(FileType.PRICE_FULL))
             name, url = ref.name, ref.url
         row.update(file=name, url=__import__('collector_http').public_url(url))
+        ids = identity(name)
+        if ids:
+            row['sourceEffectiveAt'] = ids[3].replace(tzinfo=ZoneInfo('Asia/Jerusalem')).isoformat()
         success(row, stage, sampleCount=1)
         stage = 'download'
         data = client.get(url).raise_for_status().content
@@ -62,16 +69,18 @@ def probe(chain, budget, fixed=False):
         key, blob, entry = branch_file(chain, name, data, 'retailer', bindings, observed=row)
         success(row, stage, key=key, rows=entry['count'])
         row['publication'] = {'status':'eligible', 'rows':entry['count']}
-        row['sourceEffectiveAt'] = entry['stamp']
+        row['sourceEffectiveAt'] = entry['sourceEffectiveAt']
     except UnusablePrices as exc:
         row['publication'] = {'status':'blocked', 'reason':str(exc), 'rows':0}
     except Exception as exc:
-        failure(row, stage, exc)
+        failure(row, row.get('_stage', stage), exc)
     finally:
         client.close()
         row.pop('_stage', None)
         row['requests'] = sum(budget.requests.values()) - start_requests
         row['transferredBytes'] = budget.bytes - start_bytes
+        row['completedAt'] = datetime.now(ZoneInfo('Asia/Jerusalem')).isoformat(timespec='seconds')
+        row['durationSeconds'] = round(time.monotonic() - started, 3)
     return row
 
 
@@ -80,7 +89,10 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--chain', action='append')
     parser.add_argument('--fixed', action='store_true')
+    parser.add_argument('--timeout', type=float, default=8, help='Per-request timeout, 1–30 seconds')
     args = parser.parse_args()
+    if not 1 <= args.timeout <= 30:
+        parser.error('--timeout must be between 1 and 30 seconds')
     priority = ['carrefour:carrefour', 'laib:victory', 'laib:mshuk', 'laib:hcohen',
                 'hazihinam:hazihinam', 'netivhesed:netivhesed', 'kt:kt', 'bina:ktshivuk',
                 'wolt:wolt', 'cerberus:paz_bo']
@@ -89,7 +101,7 @@ def main():
     rows = []
     args.output.parent.mkdir(parents=True, exist_ok=True)
     for chain in chains:
-        rows.append(probe(chain, budget, args.fixed))
+        rows.append(probe(chain, budget, args.fixed, args.timeout))
         args.output.write_text(json.dumps(rows, ensure_ascii=False, indent=2))
         print(chain, {k:v['status'] for k,v in rows[-1]['stages'].items()}, flush=True)
 

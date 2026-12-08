@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from israeli_prices import FileType, get_adapter
 from israeli_prices.chains.base import parse_filename
-from collector_http import SafeClient
+from collector_http import SafeClient, SourceError
 from portal_lists import PORTALS, published
 
 CHAINS = json.loads(Path(__file__).with_name('chains.json').read_text())
@@ -57,20 +57,31 @@ def discover(chain, client, today, max_files=None):
         else:
             source = ((r.name, r.url) for r in adapter.iter_files(FileType.PRICE_FULL))
         count = 0
+        candidates, stale, invalid, wrong_gln = 0, 0, 0, 0
         for name, url in source:
+            candidates += 1
             canonical = name.replace('.xml.gz', '.gz')
             if canonical.rsplit('-', 1)[-1].isdigit(): canonical += '.gz'
             _, _, stamp = parse_filename(canonical)
             # Upstream returns newest first; Wolt previously walked its entire history.
             if stamp and stamp.date() < today - timedelta(days=7):
+                stale += 1
                 if cfg['adapter'] in ('wolt', 'shufersal', 'hatzi-hinam'): break
                 continue
-            if not stamp or name in seen: continue
+            if not stamp:
+                invalid += 1
+                continue
+            if name in seen: continue
             if not canonical.lower().startswith('pricefull' + cfg['expected_gln'] + '-'):
+                wrong_gln += 1
                 continue
             client.validate(url)
             seen.add(name)
             yield name, url
             count += 1
             if max_files is not None and count >= max_files: break
+        if count == 0:
+            raise SourceError('no_eligible_pricefull',
+                              f'{chain}: candidates={candidates}, stale={stale}, '
+                              f'invalid_filename={invalid}, wrong_gln={wrong_gln}')
     return refs(), adapter
