@@ -11,8 +11,9 @@ from incremental.model import instant
 from incremental.promotions import quote
 from object_storage.backends import IntegrityError, MAX_OBJECT
 
+from .discovery import alternatives, page, rank, search_words
 from .model import (BUCKETS, MANIFEST, PRODUCT, barcode, bucket, catalog_path, decimal_string,
-                    history_path, inflate, number, price_path, promo_path, rounded, store_path, tokens)
+                    history_path, identify, inflate, number, price_path, promo_path, rounded, store_path)
 
 MAX_LINES = 50
 MAX_STORES = 64
@@ -182,8 +183,10 @@ def promotion_result(record, raw_offer, product, at, quantity, shopper, is_fresh
         # Scope was validated on assembly. Offers are never joined across stores.
         result = quote(record, price, at=at, quantity=quantity, **shopper)
         status, offer_cents = result.status, result.offer_total_cents
+    reasons = [] if status == "eligible" else (terms["unsupported_reasons"] or [status])
     return {"terms": terms, "eligibility": status, "offer_total_cents": offer_cents,
-            "source_timestamp": record["source_timestamp"], "provenance": record["provenance"]}
+            "reason_codes": reasons, "source_timestamp": record["source_timestamp"],
+            "provenance": record["provenance"]}
 
 
 def price_result(raw_offer, store, product, promo_records, at, thresholds, quantity, unit, shopper):
@@ -197,6 +200,14 @@ def price_result(raw_offer, store, product, promo_records, at, thresholds, quant
                 "line_total_cents": None, "freshness": source_freshness,
                 "promotion_status": "price_missing", "promotions": []}
     result = {key: value for key, value in raw_offer.items() if key != "promo_ids"}
+    if store["data_kind"] == "pages":
+        audit = store["audit"]
+        result.update(source_timestamp=timestamp, observed_at=audit.get("observed_at"), provenance={
+            "provider": audit.get("provenance"), "kind": "pages_snapshot",
+            "store_key": store["source_key"], "sha256": audit.get("sha256"),
+            "published_at": timestamp, "observed_at": audit.get("observed_at"),
+            "retained": audit.get("retained"),
+        })
     basis = result["price_basis"]
     if basis == unit:
         result["line_total_cents"] = rounded(Decimal(result["price_cents"]) * quantity)
@@ -224,9 +235,18 @@ def price_result(raw_offer, store, product, promo_records, at, thresholds, quant
         promo_status = "unattributed_conditions_present"
     else:
         promo_status = "no_linked_offers"
+    eligible = [offer for offer in promos if offer["eligibility"] == "eligible"]
+    winner = min(eligible, key=lambda offer: (
+        offer["offer_total_cents"], offer["terms"]["promotion_id"]
+    ), default=None)
+    for offer in eligible:
+        if offer is not winner:
+            offer["reason_codes"] = ["alternative_not_stacked"]
     return {**result, "price_status": "listed", "missing_reason": None, "freshness": source_freshness,
             "quantity_status": "supported" if basis == unit else "basis_unverified_or_mismatched",
-            "promotion_status": promo_status, "promotion_freshness": promo_freshness, "promotions": promos}
+            "promotion_status": promo_status, "promotion_freshness": promo_freshness, "promotions": promos,
+            "selected_promotion_id": winner["terms"]["promotion_id"] if winner else None,
+            "checkout_estimate_cents": winner["offer_total_cents"] if winner else result["line_total_cents"]}
 
 
 class Engine:
@@ -250,16 +270,19 @@ class Engine:
         return {"schema_version": 1, "release_id": self.reader.release_id,
                 "generated_at": self.manifest["generated_at"], **data}
 
-    def _regions(self, regions, store_ids):
-        validate_store_ids(store_ids)
+    def _region_names(self, regions):
         known = self.manifest["regions"]
         if (not isinstance(regions, list) or not 1 <= len(regions) <= 8
                 or any(not isinstance(region, str) or region not in known for region in regions)
                 or len(set(regions)) != len(regions)):
             raise ValueError("Expected 1 to 8 distinct manifest regions")
+        return sorted(regions)
+
+    def _regions(self, regions, store_ids):
+        validate_store_ids(store_ids)
         wanted = set(store_ids) if store_ids else None
         groups, stores, quarantine = {}, {}, {}
-        for region in sorted(regions):
+        for region in self._region_names(regions):
             data = self._read(store_path(region), required=True)
             selected = {
                 store: info for store, info in data["stores"].items()
@@ -275,31 +298,145 @@ class Engine:
             raise ValueError("Provide a narrower store selection")
         return groups, stores, quarantine
 
-    def search(self, text, *, limit=20):
+    def _page_key(self, *fields):
+        return [self.reader.release_id, self.manifest["generated_at"], *fields]
+
+    def regions(self, *, limit=50, cursor=None):
+        require_limit(limit, 100)
+        regions = self.manifest["regions"]
+        keys = sorted(regions)
+        selected, next_cursor = page(keys, self._page_key("regions", keys), limit, cursor)
+        return self._response(regions=[{"id": key, **regions[key]} for key in selected],
+                              next_cursor=next_cursor, has_more=next_cursor is not None)
+
+    def stores(self, regions, *, text="", limit=50, cursor=None):
+        require_limit(limit, 100)
+        if not isinstance(text, str) or len(text) > 100:
+            raise ValueError("Invalid store search")
+        scope, words = self._region_names(regions), search_words(text)
+        entries = []
+        for region in scope:
+            chunk = self._read(store_path(region), required=True)
+            for is_unresolved, group in ((False, chunk["stores"]), (True, chunk["unresolved_stores"])):
+                for key, row in group.items():
+                    location = row.get("city_location") or {}
+                    fields = (row.get("name"), row.get("city"), location.get("label"), row.get("address"),
+                              row.get("source_key", key), key)
+                    corpus = search_words(" ".join(str(field) for field in fields if field))
+                    if all(any(word.startswith(term) for word in corpus) for term in words):
+                        entries.append({**row, "id": None if is_unresolved else key, "region": region,
+                                        "source_key": row.get("source_key", key)})
+        entries.sort(key=lambda row: (row["id"] is None, row["region"], row["id"] or row["source_key"]))
+        keys = [row["id"] or row["source_key"] for row in entries]
+        selected, next_cursor = page(entries, self._page_key("stores", scope, words, keys), limit, cursor)
+        return self._response(stores=selected, total_matches=len(entries), next_cursor=next_cursor,
+                              has_more=next_cursor is not None)
+
+    def product(self, ident, regions):
+        product_id(ident)
+        scope = self._region_names(regions)
+        product = None
+        found = []
+        for region in scope:
+            row = (self._read(price_path(region, bucket(ident))) or {}).get(ident)
+            if row:
+                product = row["product"]
+                found.append(region)
+        return self._response(product=product, listed_regions=found,
+                              state="found" if product else "not_listed_in_regions")
+
+    def search(self, text, *, limit=20, regions=None, cursor=None):
         require_limit(limit, 100)
         if not isinstance(text, str) or not 1 <= len(text) <= 100:
             raise ValueError("Invalid search query")
-        terms = tokens(text)
-        lead = max(terms, key=len, default="")
-        if len(lead) < 2:
+        terms = search_words(text)
+        if not any(len(term) >= 2 for term in terms):
             raise ValueError("Use at least two letters or digits in one word")
-        rows = self._read(catalog_path("search", bucket(lead[:2]))) or []
-        ranked = []
-        for product in rows:
-            name = tokens(product["name"])
-            available = (*name, *tokens(product["manufacturer"]))
-            if all(any(word.startswith(term) for word in available) for term in terms):
-                exact = sum(term in name for term in terms)
-                ranked.append((-exact, len(name), name, product["id"], product))
-        ranked.sort()
-        return self._response(products=[row[-1] for row in ranked[:limit]], has_more=len(ranked) > limit)
+        scope = self._region_names(regions) if regions is not None else []
+        indexed = self.manifest.get("search_index") == "regional-edges-v1"
+        shards = {}
 
-    def lookup_barcode(self, code, *, limit=20):
+        def candidates(variants, spelling=False):
+            ranked = {}
+            for variant in variants:
+                lead = max(variant, key=len)
+                edges = {lead[:2]}
+                if indexed and spelling and len(lead) >= 4 and lead.isalpha():
+                    edges.add(lead[-2:])
+                for index in sorted({bucket(edge) for edge in edges}):
+                    if index not in shards:
+                        shards[index] = self._read(catalog_path("search", index)) or []
+                    for row in shards[index]:
+                        if scope and indexed and not any(region in row["listed_regions"] for region in scope):
+                            continue
+                        score = rank(variant, row, spelling)
+                        if score is not None and (row["id"] not in ranked or score < ranked[row["id"]][0]):
+                            ranked[row["id"]] = (score, row)
+            return [row for _, row in sorted(ranked.values(), key=lambda match: match[0])]
+
+        rows = candidates((terms,))
+        kind = "prefix"
+        if not rows:
+            rows = candidates(alternatives(terms))
+            kind = "alias"
+        if not rows:
+            rows = candidates((terms,), spelling=True)
+            kind = "spelling" if rows else "none"
+
+        # Old v1 snapshots have global postings only. Scan at most 16 ranked
+        # candidates per page and check the selected regional price shards.
+        membership = {}
+        def in_legacy_region(row):
+            index = bucket(row["id"])
+            if index not in membership:
+                ids = set()
+                for region in scope:
+                    ids.update(self._read(price_path(region, index)) or {})
+                membership[index] = ids
+            return row["id"] in membership[index]
+
+        legacy = scope and not indexed and len(scope) < len(self.manifest["regions"])
+        ids = [row["id"] for row in rows]
+        selected, next_cursor = page(rows, self._page_key("search", terms, scope, kind, ids), limit, cursor,
+                                     accept=in_legacy_region if legacy else None, scan_limit=16 if legacy else None)
+        return self._response(products=[{k: v for k, v in row.items() if k != "listed_regions"} for row in selected],
+                              match_mode=kind, next_cursor=next_cursor, has_more=next_cursor is not None)
+
+    def lookup_barcode(self, code, *, limit=20, regions=None, store_ids=None, cursor=None):
         require_limit(limit, 100)
+        scope = self._region_names(regions) if regions is not None else []
+        stores = None
+        if store_ids is not None:
+            if not scope:
+                raise ValueError("Store-scoped barcode lookup requires a region")
+            _, stores, _ = self._regions(scope, store_ids)
         gtin = barcode(code)
         rows = (self._read(catalog_path("barcode", bucket(gtin))) or []) if gtin else []
         matched = [row for row in rows if row["gtin"] == gtin]
-        return self._response(query_gtin=gtin, products=matched[:limit], has_more=len(matched) > limit)
+        if scope:
+            by_bucket = defaultdict(set)
+            for row in matched:
+                by_bucket[bucket(row["id"])].add(row["id"])
+            listed = set()
+            for region in scope:
+                for index, ids in by_bucket.items():
+                    offers = self._read(price_path(region, index)) or {}
+                    for ident in ids & offers.keys():
+                        if stores is None or not stores.keys().isdisjoint(offers[ident]["stores"]):
+                            listed.add(ident)
+            matched = [row for row in matched if row["id"] in listed]
+        if gtin is None:
+            state = "invalid"
+        elif not matched:
+            state = "unknown"
+        elif len(matched) > 1:
+            state = "ambiguous"
+        else:
+            state = "exact" if matched[0]["identity_confidence"] == "gtin_package_reported" else "needs_verification"
+        result, next_cursor = page(matched, self._page_key("barcode", gtin, scope, sorted(stores or {}),
+                                                            [row["id"] for row in matched]), limit, cursor)
+        return self._response(query_gtin=gtin, products=result, has_more=next_cursor is not None,
+                              next_cursor=next_cursor, lookup_state=state)
 
     def basket(self, lines, regions, *, store_ids=None, at=None, eligibility=None):
         if not isinstance(lines, list) or not 1 <= len(lines) <= MAX_LINES:
@@ -345,9 +482,20 @@ class Engine:
                          for key, info in stores.items()}
             result.append({"product_id": ident, "product": product, "quantity": decimal_string(quantity),
                            "unit": unit, "stores": per_store})
-        return self._response(at=clock, currency="ILS", stores=stores, unresolved_stores=quarantine, lines=result)
+        comparisons = {}
+        for key in stores:
+            cells = [line["stores"][key] for line in result]
+            complete = all(cell["line_total_cents"] is not None for cell in cells)
+            comparisons[key] = {
+                "complete": complete,
+                "shelf_total_cents": sum(cell["line_total_cents"] for cell in cells) if complete else None,
+                "checkout_estimate_cents": sum(cell["checkout_estimate_cents"] for cell in cells) if complete else None,
+                "stacking": "one_offer_per_line",
+            }
+        return self._response(at=clock, currency="ILS", stores=stores, unresolved_stores=quarantine,
+                              lines=result, comparisons=comparisons)
 
-    def history(self, ident, regions, *, store_ids=None, since=None, until=None, limit=100):
+    def history(self, ident, regions, *, store_ids=None, since=None, until=None, limit=100, cursor=None):
         product_id(ident)
         require_limit(limit, 200)
         start, end = instant(since) if since else None, instant(until) if until else None
@@ -361,9 +509,24 @@ class Engine:
                 observed = instant(event["observed_at"])
                 if event["store_id"] in keys and (start is None or observed >= start) and (end is None or observed < end):
                     records.append((observed, event["id"], event))
-        records.sort(key=lambda row: row[:2], reverse=True)
+        # A recovered batch can observe several historical publications at once.
+        records.sort(key=lambda row: (row[0], instant(row[2].get("effective_at") or row[0]), row[1]), reverse=True)
+        result, next_cursor = page(records, self._page_key("history", ident, sorted(regions), sorted(stores),
+                                                            start, end, [entry[1] for entry in records]), limit, cursor)
+        events = []
+        for _, _, raw in result:
+            # Existing releases may index one event under two IDs when a local
+            # product code was reassigned to a different commercial package.
+            event = dict(raw)
+            for side in ("before", "after"):
+                value = raw[side]
+                if value and identify(value["product"], raw["scope"], "incremental", raw["store_id"])[0] != ident:
+                    event[side] = None
+                    event["identity_transition"] = "left" if side == "after" else "entered"
+            events.append(event)
         return self._response(product_id=ident, history_input_loaded=self.manifest["history_input_loaded"],
-                              events=[row[2] for row in records[:limit]], has_more=len(records) > limit,
+                              events=events, has_more=next_cursor is not None, next_cursor=next_cursor,
+                              history_coverage={sid: row["history_coverage"] for sid, row in stores.items()},
                               stores=stores, unresolved_stores=quarantine)
 
     def unattributed_promotions(self, region, store_id):
@@ -379,6 +542,7 @@ class Engine:
         method = {
             "search": self.search, "barcode": self.lookup_barcode, "basket": self.basket,
             "history": self.history, "unattributed_promotions": self.unattributed_promotions,
+            "regions": self.regions, "stores": self.stores, "product": self.product,
         }.get(request.get("operation"))
         if method is None:
             raise ValueError("Unknown serving operation")

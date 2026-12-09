@@ -5,7 +5,7 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
-from time import time
+from time import monotonic, time
 from uuid import uuid4
 
 from .backends import (
@@ -178,6 +178,24 @@ class Repository:
         if release is None:
             raise StorageError("No requested release")
         return self._read_release(release, serving=serving)
+
+    def serving_cursor(self, *, clock=monotonic):
+        """Create a sequential reader that always checks the live, metered pointer."""
+        loaded = None
+        verified_until = 0.0
+
+        def current():
+            nonlocal loaded, verified_until
+            state, _ = self._state(serving=True)
+            if state.current is None:
+                raise StorageError("No current release")
+            now = clock()
+            if loaded is None or loaded.id != state.current or now >= verified_until:
+                verified = self._read_release(state.current, serving=True)
+                loaded, verified_until = verified, now + 30
+            return loaded
+
+        return current
 
     def _read_blob(self, ref, serving):
         result = self.store.get(self._blob(ref.sha256), ref.size, serving=serving)

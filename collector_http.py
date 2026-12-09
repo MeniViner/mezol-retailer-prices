@@ -11,11 +11,11 @@ import ssl
 import threading
 import time
 from collections import Counter
-from http.client import IncompleteRead
+from http.client import HTTPSConnection, IncompleteRead
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
-from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, HTTPSHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, HTTPSHandler, ProxyHandler, Request, build_opener
 
 
 class SourceError(OSError):
@@ -111,6 +111,46 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def public_addresses(host, port):
+    addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    for _, _, _, _, address in addresses:
+        ip = ipaddress.ip_address(address[0])
+        if not ip.is_global or ip.is_multicast:
+            raise SourceError('non_public_address', host)
+    if not addresses:
+        raise SourceError('non_public_address', host)
+    return addresses
+
+
+def connect_public(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+    # Connect to the validated sockaddr. TLS still checks the original hostname.
+    last_error = None
+    for family, kind, proto, _, target in public_addresses(*address):
+        sock = socket.socket(family, kind, proto)
+        try:
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(target)
+            return sock
+        except OSError as exc:
+            last_error = exc
+            sock.close()
+    raise last_error
+
+
+class PublicHTTPSConnection(HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_public
+
+
+class PublicHTTPSHandler(HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(PublicHTTPSConnection, req, context=self._context)
+
+
 class Response:
     def __init__(self, url, status, headers, content):
         self.url, self.status_code = urlsplit(url), status
@@ -146,7 +186,8 @@ class SafeClient:
             context = ssl.create_default_context(cafile=certifi.where())
         except ImportError:
             context = ssl.create_default_context()
-        self.opener = build_opener(NoRedirect(), HTTPCookieProcessor(CookieJar()), HTTPSHandler(context=context))
+        self.opener = build_opener(ProxyHandler({}), NoRedirect(), HTTPCookieProcessor(CookieJar()),
+                                   PublicHTTPSHandler(context=context))
 
     def validate(self, url):
         p = urlsplit(url)
@@ -154,9 +195,7 @@ class SafeClient:
                 p.password or p.port not in (None, 443)):
             raise SourceError('unsafe_url', public_url(url))
         if self.validate_dns:
-            addresses = socket.getaddrinfo(p.hostname, 443, type=socket.SOCK_STREAM)
-            if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
-                raise SourceError('non_public_address', p.hostname)
+            public_addresses(p.hostname, 443)
         return p.hostname
 
     def get(self, url, params=None, **kwargs):
@@ -166,13 +205,13 @@ class SafeClient:
         return self.request('POST', url, data=data, **kwargs)
 
     def request(self, method, url, params=None, data=None, headers=None, timeout=None,
-                max_bytes=None):
+                max_bytes=None, follow_redirects=True):
         if params:
             url += ('&' if '?' in url else '?') + urlencode(params)
         payload = urlencode(data).encode() if data is not None else None
         limit = self.max_bytes if max_bytes is None else min(max_bytes, self.max_bytes)
-        supplied_headers = dict(headers or {})
         for attempt in range(self.retries + 1):
+            supplied_headers = dict(headers or {})
             current, verb, body, host = url, method, payload, None
             try:
                 for redirect in range(4):
@@ -188,11 +227,15 @@ class SafeClient:
                     with res:
                         status = res.code
                         if status in (301, 302, 303, 307, 308):
+                            if not follow_redirects:
+                                return Response(current, status, res.headers, b'')
                             target = urljoin(current, res.headers.get('Location', ''))
                             self.validate(target)
-                            # No login POST or cookie/header replay to another host.
-                            if urlsplit(target).hostname != host and verb != 'GET':
-                                raise SourceError('unsafe_redirect', public_url(target))
+                            if urlsplit(target).hostname != host:
+                                if verb != 'GET':
+                                    raise SourceError('unsafe_redirect', public_url(target))
+                                supplied_headers = {key: value for key, value in supplied_headers.items()
+                                                    if key.lower() in ('accept', 'accept-encoding', 'range')}
                             current = target
                             if status == 303 or status in (301, 302) and verb == 'POST':
                                 verb, body = 'GET', None

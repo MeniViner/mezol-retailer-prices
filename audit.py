@@ -121,7 +121,11 @@ def verify_shard(root, key, entry, remote=False):
             return result
         if not remote and not path.resolve().is_relative_to(root.resolve()):
             raise ValueError('unsafe_shard_path')
-        raw = fetch(BASE+relative) if remote else path.read_bytes()
+        if remote:
+            raw = fetch(BASE+relative)
+        else:
+            with path.open('rb') as file:
+                raw = file.read(8_000_001)
         result['bytes'] = len(raw)
         if len(raw)>8_000_000:
             raise ValueError('compressed_size_limit')
@@ -250,7 +254,13 @@ def audit(documents, inputs, now, *, fresh_hours=24, stale_hours=48, observation
                 errors.extend({'input': key,'code':p} for p in problems)
         claims = doc.get('aliases', {})
         if isinstance(claims,dict):
-            aliases.update(claims)
+            for alias, claim in claims.items():
+                # A manifest may only claim its own namespace. Otherwise a second
+                # retailer can inject or replace another source's verified alias.
+                if not alias.startswith(source+'|'):
+                    errors.append({'input': path, 'code': 'foreign_alias_claim'})
+                else:
+                    aliases[alias] = claim
         else:
             errors.append({'input':path,'code':'malformed_aliases'})
     official, official_status = {}, {}

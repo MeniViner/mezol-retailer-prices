@@ -1,8 +1,10 @@
 """Join collector observations to the exact verified release selected for publication."""
 import re
+from zoneinfo import ZoneInfo
 
 from audit import VERSION, iso, stamp
 
+ISRAEL = ZoneInfo('Asia/Jerusalem')
 PROVIDERS = {'retailer', 'archive', 'over', 'priceil'}
 
 
@@ -62,13 +64,15 @@ def bridge(manifests, previous, observations, historical, verified, run_id, now)
         if verified.get(key, {}).get('availability') != 'verified':
             continue
         prior = prior_successes.get(key, [])
-        # Preserve latest direct, latest any, and latest success for the selected
-        # SHA. Earlier observations add no information to A's current contract.
-        for lane in (prior, [row for row in prior if row['provider'] == 'retailer'],
-                     [row for row in prior if row['sha256'] == entry['sha256']]):
+        # Preserve a direct observation from a prior local date as well. A
+        # second successful run today must not evict yesterday's only proof.
+        direct = [row for row in prior if row['provider'] == 'retailer']
+        today = now.astimezone(ISRAEL).date()
+        prior_day = [row for row in direct if stamp(row['fetched_at']).astimezone(ISRAEL).date() < today]
+        for lane in (prior, direct, prior_day, [row for row in prior if row['sha256'] == entry['sha256']]):
             if lane:
                 latest = max(lane, key=lambda row: stamp(row['fetched_at']))
-                if latest not in events[-3:]:
+                if latest not in events[-4:]:
                     events.append(latest)
         if entry.get('source') not in PROVIDERS or not re.fullmatch(r'[0-9]{13}', str(entry.get('gln'))):
             continue

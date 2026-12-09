@@ -258,3 +258,14 @@ def test_expired_request_budget_admits_no_network_attempt():
     with pytest.raises(SourceError, match='deadline'):
         transport.get('https://feed.example/a')
     transport.opener.open.assert_not_called()
+
+
+def test_bridge_keeps_one_previous_local_day_across_same_day_runs():
+    from observation_bridge import bridge, event
+    key, _, entry = refresh.branch_file(CHAIN, name(), payload(), 'retailer')
+    now = datetime(2026,12,9,10,tzinfo=timezone.utc)
+    dates = [now-timedelta(days=2), now-timedelta(days=1), now-timedelta(hours=1)]
+    events = [event(key, entry, str(i), at, fetched=at.isoformat(), retained=False) for i,at in enumerate(dates)]
+    report = bridge({CHAIN:{'stores':{key:entry}}}, {}, {}, events,
+                    {key:{'availability':'verified'}}, 'new', now)
+    assert {row['run_id'] for row in report['events']} == {'1','2'}

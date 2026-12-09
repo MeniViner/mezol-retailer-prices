@@ -10,8 +10,9 @@ from tempfile import TemporaryDirectory
 from incremental.model import compact, instant
 from object_storage.releases import encode
 
+from .discovery import search_words
 from .model import (BUCKETS, MANIFEST, REGION, bucket, catalog_path, comparable_price, history_path,
-                    identify, packed, price_basis, price_path, promo_path, store_path, tokens)
+                    identify, packed, price_basis, price_path, promo_path, store_path)
 from .sources import scope_key
 
 DDL = """
@@ -20,6 +21,9 @@ CREATE TABLE catalog (
 ) WITHOUT ROWID;
 CREATE TABLE search (
     bucket INTEGER, id TEXT, PRIMARY KEY (bucket,id)
+) WITHOUT ROWID;
+CREATE TABLE catalog_regions (
+    id TEXT, region TEXT, PRIMARY KEY (id,region)
 ) WITHOUT ROWID;
 CREATE INDEX barcode ON catalog (barcode_bucket,id);
 CREATE TABLE prices (
@@ -121,9 +125,11 @@ def write_store(root, db, sources, region, store, key, clock):
             "INSERT INTO catalog VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
             "metadata=min(metadata,excluded.metadata)", (product_id, barcode_bucket, signature, text),
         )
-        # Posting lists index every two-character word prefix, including Hebrew without niqqud.
-        prefixes = {word[:2] for word in (*tokens(metadata["name"]), *tokens(metadata["manufacturer"]))
-                    if len(word) >= 2}
+        db.execute("INSERT OR IGNORE INTO catalog_regions VALUES(?,?)", (product_id, region))
+        words = (*search_words(metadata["name"]), *search_words(metadata["manufacturer"]))
+        # A misspelt long word can still be found via its unchanged end.
+        prefixes = {word[:2] for word in words if len(word) >= 2}
+        prefixes.update(word[-2:] for word in words if len(word) >= 4 and word.isalpha())
         db.executemany("INSERT OR IGNORE INTO search VALUES(?,?)",
                        [(bucket(prefix), product_id) for prefix in sorted(prefixes)])
         row = offer(record, snapshot.kind, by_item.get(product["retailer_item_code"]))
@@ -131,6 +137,7 @@ def write_store(root, db, sources, region, store, key, clock):
                    (region, bucket(product_id), product_id, store, compact(row)))
     return {
         "id": store, "source_key": key, **identity_fields(identity),
+        "city_location": sources.city_label(key, identity, clock),
         "audit": audit_fields(sources.health["stores"].get(key, {})),
         "data_kind": snapshot.kind, "price_coverage": snapshot.state,
         "source_timestamp": snapshot.source_timestamp,
@@ -187,12 +194,21 @@ def emit_indexes(root, db):
     for (region, index), rows in groupby(history, key=lambda row: row[:2]):
         data = {ident: [decode(row[3]) for row in events] for ident, events in groupby(rows, key=lambda row: row[2])}
         write(root, history_path(region, index), packed(data))
-    for name, query in (
-        ("search", "SELECT s.bucket,c.metadata FROM search s JOIN catalog c ON c.id=s.id ORDER BY s.bucket,s.id"),
-        ("barcode", "SELECT barcode_bucket,metadata FROM catalog WHERE barcode_bucket IS NOT NULL ORDER BY barcode_bucket,id"),
-    ):
-        for index, rows in groupby(db.execute(query), key=lambda row: row[0]):
-            write(root, catalog_path(name, index), packed([decode(row[1]) for row in rows]))
+    postings = db.execute(
+        "SELECT s.bucket,s.id,c.metadata,r.region FROM search s JOIN catalog c ON c.id=s.id "
+        "JOIN catalog_regions r ON r.id=s.id ORDER BY s.bucket,s.id,r.region"
+    )
+    for index, rows in groupby(postings, key=lambda row: row[0]):
+        listing = []
+        for _, matches in groupby(rows, key=lambda row: row[1]):
+            _, _, metadata, first = next(matches)
+            listing.append(dict(decode(metadata), listed_regions=[first, *(row[3] for row in matches)]))
+        write(root, catalog_path("search", index), packed(listing))
+    barcodes = db.execute(
+        "SELECT barcode_bucket,metadata FROM catalog WHERE barcode_bucket IS NOT NULL ORDER BY barcode_bucket,id"
+    )
+    for index, rows in groupby(barcodes, key=lambda row: row[0]):
+        write(root, catalog_path("barcode", index), packed([decode(row[1]) for row in rows]))
 
 
 def build(sources, regions, output, *, as_of):
@@ -239,6 +255,7 @@ def build(sources, regions, output, *, as_of):
                 "schema_version": 1, "generated_at": clock, "audit_generated_at": audited_at,
                 "currency": "ILS", "encoding": "gzip-json", "buckets": BUCKETS,
                 "thresholds": sources.thresholds, "regions": metadata,
+                "search_index": "regional-edges-v1",
                 "history_input_loaded": sources.paths[3] is not None,
             }
             write(root, MANIFEST, encode(manifest))

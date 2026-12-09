@@ -22,12 +22,25 @@ def valid_gln(value):
 
 
 def gln_checksum(value):
-    return valid_gln(value) and sum(int(n)*(1 if i%2 == 0 else 3) for i,n in enumerate(reversed(value))) % 10 == 0
+    return valid_gln(value) and int(value) != 0 and sum(int(n)*(1 if i%2 == 0 else 3) for i,n in enumerate(reversed(value))) % 10 == 0
 
 
 def candidate_id(key, gln):
     _, sub, number = split_key(key)
     return f'mezol:store:v1:{gln}:{sub}:{number}' if valid_gln(gln) else None
+
+
+def metadata_text(value):
+    """Never let two copies of the same placeholder prove a physical location."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    words = re.sub(r'[\W_]+', '', value.casefold())
+    if not words or not words.strip('0') or words in {
+        'unknown', 'null', 'none', 'na', 'לאידוע', 'לאידועה', 'ללאכתובת', 'ללאעירמזוהה'
+    }:
+        return None
+    return value
 
 
 def reconcile(published, directory, official, aliases):
@@ -72,9 +85,9 @@ def reconcile(published, directory, official, aliases):
             'candidate_id': candidate, 'identity_status': status, 'issues': issues,
             'published': key in published, 'in_directory': key in directory,
             'in_official_stores': key in official,
-            'name': direct.get('name') or meta.get('name') or None,
-            'address': direct.get('address') or meta.get('address') or None,
-            'city': direct.get('city') or meta.get('city') or None,
+            'name': metadata_text(direct.get('name') or meta.get('name')),
+            'address': metadata_text(direct.get('address') or meta.get('address')),
+            'city': metadata_text(direct.get('city') or meta.get('city')),
             'store_type_raw': direct.get('store_type', meta.get('store_type')),
             'physical_status': 'unknown', 'closure_status': 'unknown',
             'classification_hints': [], 'missing_metadata': [],
@@ -113,7 +126,7 @@ def reconcile(published, directory, official, aliases):
             except ValueError:
                 pass
     def text(value):
-        return re.sub(r'\W+', '', str(value or '').lower())
+        return re.sub(r'\W+', '', (metadata_text(value) or '').casefold())
     alias_results = {}
     for key, claim in sorted(aliases.items()):
         target = claim.get('target') if isinstance(claim, dict) else None
@@ -142,13 +155,16 @@ def reconcile(published, directory, official, aliases):
         if not issue and source_gln and target_gln and source_gln != target_gln:
             issue = 'alias_gln_conflict'
         verified = False
+        incomplete = False
         if not issue and key in official and target in registry:
             _, _, number = split_key(key)
             _, _, target_number = split_key(target)
             authoritative = official[key]
+            incomplete = not text(authoritative.get('name')) or not text(authoritative.get('address'))
             verified = (number == target_number and len(official_numbers[(source,number)]) == 1
                         and len(price_numbers[(source,number)]) == 1
-                        and source_gln == target_gln and source_gln is not None
+                        and authoritative.get('gln') == published[target].get('gln') == source_gln == target_gln
+                        and source_gln is not None
                         and registry[key]['identity_status'] == 'resolved'
                         and registry[target]['identity_status'] == 'resolved'
                         and not authoritative.get('duplicate')
@@ -156,8 +172,10 @@ def reconcile(published, directory, official, aliases):
                         and bool(text(authoritative.get('name')))
                         and text(claim.get('address')) == text(authoritative.get('address'))
                         and bool(text(authoritative.get('address'))))
+        reason = ('official_unique_store_number_name_address_gln' if verified else
+                  'missing_official_name_or_address' if incomplete else 'published_claim_requires_official_binding')
         alias_results[key] = {'target': target, 'status': 'rejected' if issue else 'verified' if verified else 'unverified',
-                              'reason': issue or ('official_unique_store_number_name_address_gln' if verified else 'published_claim_requires_official_binding')}
+                              'reason': issue or reason}
         if verified:
             # The official subchain owns the canonical ID; the published key stays
             # unchanged for compatibility. This merge has explicit evidence.

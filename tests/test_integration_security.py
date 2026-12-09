@@ -26,6 +26,15 @@ def test_official_inventory_rejects_dtd_before_upstream_parser(encoding):
     parse.assert_not_called()
 
 
+def test_inventory_keeps_the_retailer_error_code_without_a_signed_url():
+    adapter = Mock()
+    adapter.latest.side_effect = SourceError('http_status', 'https://public.example/private?token=fixture', 429)
+    with patch('israeli_prices.get_adapter', return_value=adapter):
+        result = official_one('fixture:fixture', {'adapter': 'fixture', 'portal': 'https://public.example'})
+    assert (result['status'], result['error_code'], result['http_status']) == ('unavailable', 'http_status', 429)
+    assert 'token=' not in str(result)
+
+
 @pytest.mark.parametrize('name', ['../prices.xml', '/prices.xml', 'folder\\..\\prices.xml'])
 def test_incremental_rejects_unsafe_archive_member_names(name):
     stream = io.BytesIO()

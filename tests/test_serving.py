@@ -73,7 +73,7 @@ class ServingTest(unittest.TestCase):
             "schema_version": "1.0.0", "generated_at": NOW,
             "stores": {
                 KEY: audited(STORE), OTHER_KEY: audited(OTHER), EMPTY_KEY: audited(EMPTY),
-                UNRESOLVED: audited(None), ALIAS: audited(OTHER),
+                UNRESOLVED: audited(None), ALIAS: dict(audited(OTHER), address="Test Street 8"),
             },
             "aliases": {ALIAS: {"status": "verified", "target": OTHER_KEY}},
         }
@@ -111,6 +111,14 @@ class ServingTest(unittest.TestCase):
             "promotion_baseline_at": "2026-12-07T03:00:00Z",
         }
         save(self.c_path, self.c_doc)
+
+    def test_legacy_placeholder_alias_cannot_reach_regional_build(self):
+        path = self.audit / "identity-registry.json"
+        registry = load(path)
+        registry["stores"][ALIAS]["address"] = "unknown"
+        save(path, registry)
+        with self.assertRaisesRegex(ValueError, "Alias needs a new audit"):
+            Sources(self.audit, pages=self.pages)
 
     def pages_add(self, key, num, ident, published, rows):
         doc = {"key": key, "gln": GLN, "stamp": "2026-12-03 10:00:00", "file": f"PriceFull-{num}.gz",
@@ -272,3 +280,146 @@ class ServingTest(unittest.TestCase):
         self.assertEqual(reply["lines"][0]["stores"], {})
         self.assertIn(UNRESOLVED, reply["unresolved_stores"])
         self.assertNotIn("canonical_id", reply["unresolved_stores"][UNRESOLVED])
+
+    def test_regional_discovery_pages_bind_query_scope_and_release(self):
+        self.assemble(regions={"north": [OTHER_KEY, ALIAS], "south": [KEY, UNRESOLVED, EMPTY_KEY]})
+        reader = RecordingReader(self.output)
+        engine = Engine(reader)
+        regions = engine.execute({"operation": "regions", "limit": 1})
+        self.assertEqual(regions["regions"][0], {"id": "north", "resolved_stores": 1, "unresolved_stores": 0})
+        second = engine.regions(cursor=regions["next_cursor"])["regions"][0]
+        self.assertEqual(second["id"], "south")
+        page = engine.stores(["south"], limit=1)
+        self.assertEqual(page["total_matches"], 3)
+        rest = engine.stores(["south"], cursor=page["next_cursor"])
+        self.assertEqual({r["id"] for r in page["stores"] + rest["stores"]}, {None, STORE, EMPTY})
+        self.assertEqual(engine.stores(["north"])["total_matches"], 1)
+        with self.assertRaisesRegex(ValueError, "Cursor"):
+            engine.stores(["north"], cursor=page["next_cursor"])
+        with self.assertRaisesRegex(ValueError, "Cursor"):
+            engine.stores(["south"], text="אחר", cursor=page["next_cursor"])
+        engine.reader.release_id = "a" * 64
+        with self.assertRaisesRegex(ValueError, "Cursor"):
+            engine.stores(["south"], cursor=page["next_cursor"])
+        reader.paths.clear()
+        found = engine.search("חלב", regions=["north"])
+        self.assertEqual(len(found["products"]), 1)
+        ident = found["products"][0]["id"]
+        self.assertFalse(any("/prices/" in path for path in reader.paths))
+        self.assertEqual(engine.product(ident, ["north"])["product"]["id"], ident)
+        self.assertIsNone(engine.product(ident, ["south"])["product"])
+        global_page = engine.search("חלב", limit=1)
+        self.assertEqual(len(engine.search("חלב", cursor=global_page["next_cursor"])["products"]), 1)
+        with self.assertRaisesRegex(ValueError, "Cursor"):
+            engine.search("חלב", regions=["north"], cursor=global_page["next_cursor"])
+        barcode = engine.lookup_barcode(ITEM, limit=1)
+        self.assertEqual((barcode["lookup_state"], barcode["has_more"]), ("ambiguous", True))
+        remaining = engine.lookup_barcode(ITEM, cursor=barcode["next_cursor"])
+        self.assertNotEqual(barcode["products"][0]["id"], remaining["products"][0]["id"])
+        self.assertEqual(remaining["lookup_state"], "ambiguous")
+        south = engine.lookup_barcode(ITEM, regions=["north", "south"], store_ids=[STORE])
+        self.assertEqual((south["lookup_state"], len(south["products"])), ("exact", 1))
+        self.assertEqual(engine.lookup_barcode(ITEM, regions=["north"])["lookup_state"], "needs_verification")
+        self.assertEqual(engine.lookup_barcode(ITEM, regions=["south"], store_ids=[EMPTY])["lookup_state"], "unknown")
+        with self.assertRaisesRegex(ValueError, "Cursor"):
+            engine.lookup_barcode(ITEM, regions=["north", "south"], store_ids=[STORE], cursor=barcode["next_cursor"])
+        with self.assertRaisesRegex(ValueError, "region"):
+            engine.lookup_barcode(ITEM, store_ids=[STORE])
+        self.assertEqual(engine.lookup_barcode("0000000000017")["lookup_state"], "unknown")
+        self.assertEqual(engine.lookup_barcode("0000000000018")["lookup_state"], "invalid")
+        # Older v1 publications do not have membership annotations.
+        engine.manifest.pop("search_index")
+        self.assertEqual(engine.search("חלב", regions=["north"])["products"], found["products"])
+
+    def test_spelling_and_alias_candidates_keep_constraints_and_exact_results_first(self):
+        def local(code, name):
+            return [f"{GLN}-{code}", name, 1, "יחידה", "", 500, False]
+        self.pages_add(OTHER_KEY, "8", OTHER, OLD, [
+            local("101", "יוגורט טבעי 3%"), local("102", "יוגורט טבעי 30%"),
+            local("103", "תפוחי אדמה"), local("104", "אטריות ביצים"),
+            local("105", "איטריות אורז"), local("106", "תפוחי אדמה אורגני"),
+        ])
+        save(self.pages_folder / "index.json", {"stores": self.pages_entries})
+        save(self.audit / "health.json", self.audit_health)
+        self.assemble()
+        engine = Engine(DirectoryReader(self.output))
+        self.assertEqual(engine.search("איטריות")["match_mode"], "prefix")
+        self.assertEqual([item["name"] for item in engine.search("איטריות")["products"]], ["איטריות אורז"])
+        alias = engine.search('תפו"א אורגני')
+        self.assertEqual(alias["match_mode"], "alias")
+        self.assertEqual([product["name"] for product in alias["products"]], ["תפוחי אדמה אורגני"])
+        misspelling = engine.search("נוגורט טבעי 3%")
+        self.assertEqual(misspelling["match_mode"], "spelling")
+        self.assertEqual([product["name"] for product in misspelling["products"]], ["יוגורט טבעי 3%"])
+        self.assertEqual(engine.search("נוגורט טבעי 4%")["products"], [])
+        self.assertEqual(engine.search('תפו"א ללא')["products"], [])
+
+    def test_history_cursor_keeps_reassigned_package_prices_separate(self):
+        def with_quantity(price, qty, hour):
+            return named_item(price, hour=hour).replace("<Quantity>1.00</Quantity>", f"<Quantity>{qty}</Quantity>")
+        self.history = self.root / "reassigned-history"
+        with IncrementalEngine(":memory:") as ledger:
+            for kind, hour, price, qty in (("PriceFull", 3, "10", "1"),
+                                         ("Price", 5, "9", "1"), ("Price", 7, "14", "2")):
+                ledger.ingest(source(kind, hour, observed=OBSERVED), xml(kind, with_quantity(price, qty, hour)))
+                row = next(iter(ledger.current("price", SCOPE)))
+                ident = identify(row["value"]["product"], SCOPE, "incremental", STORE)[0]
+                if qty == "1":
+                    previous = ident
+            self.c_doc["records"] = [row]
+            save(self.c_path, self.c_doc)
+            export_partitions(ledger.db, self.history)
+        self.assemble()
+        engine = Engine(DirectoryReader(self.output))
+        old = engine.history(previous, ["south"], limit=1)
+        self.assertEqual(old["events"][0]["before"]["price_cents"], 900)
+        self.assertIsNone(old["events"][0]["after"])
+        self.assertEqual(old["events"][0]["identity_transition"], "left")
+        next_row = engine.history(previous, ["south"], limit=1, cursor=old["next_cursor"])
+        self.assertEqual(next_row["events"][0]["after"]["price_cents"], 900)
+        self.assertIsNone(next_row["next_cursor"])
+        new = engine.history(ident, ["south"])
+        self.assertIsNone(new["events"][0]["before"])
+        self.assertEqual(new["events"][0]["after"]["price_cents"], 1400)
+        with self.assertRaisesRegex(ValueError, "Cursor"):
+            engine.history(ident, ["south"], cursor=old["next_cursor"])
+
+    def test_history_checksum_failure_leaves_no_output_and_old_manifests_still_load(self):
+        path = self.history / "manifest.json"
+        manifest = load(path)
+        manifest["partitions"][0]["jsonl_sha256"] = "0" * 64
+        save(path, manifest)
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            self.assemble()
+        self.assertFalse(self.output.exists())
+        del manifest["partitions"][0]["jsonl_sha256"]
+        save(path, manifest)
+        self.assemble()
+
+    def test_numeric_city_uses_only_a_matching_reported_directory_label(self):
+        path = self.root / "directory.json"
+        fields = ["Chain", "Store", "Road", "רמת גן", 8600, "1", "", GLN, False]
+        identity = audited(STORE, city="8600")
+        for i, value, expected in ((8, False, "רמת גן"), (8, True, None), (4, 1111, None),
+                                   (7, "7290696200003", None)):
+            row = list(fields)
+            row[i] = value
+            save(path, {"day": NOW[:10], "stores": {KEY: row}})
+            sources = Sources(self.audit, store_directory=path)
+            location = sources.city_label(KEY, identity, NOW)
+            self.assertEqual((location["label"], location["code"]), (expected, "8600"))
+            if expected:
+                self.assertEqual(location["provenance"]["sha256"], sha256(path.read_bytes()))
+                self.assertIsNone(sources.city_label(KEY, identity, OLD)["label"])
+                self.assertEqual(sources.city_label(KEY, identity, "2026-12-06T23:00:00Z")["label"], expected)
+        save(path, {"day": "2026-00-99", "stores": {KEY: fields}})
+        with self.assertRaises(ValueError):
+            Sources(self.audit, store_directory=path)
+
+    def test_single_barcode_candidate_requires_supported_package_identity(self):
+        first = self.root / "known"
+        self.assemble(path=first, regions={"local": [KEY]})
+        self.assertEqual(Engine(DirectoryReader(first)).lookup_barcode(ITEM)["lookup_state"], "exact")
+        second = self.root / "legacy"
+        self.assemble(path=second, regions={"local": [OTHER_KEY]})
+        self.assertEqual(Engine(DirectoryReader(second)).lookup_barcode(ITEM)["lookup_state"], "needs_verification")

@@ -84,13 +84,13 @@ def price(node, delta):
     return code, Row(result, source_time(stamp), stamp)
 
 
-def promotion(node):
+def promotion(node, scope):
     f = fields(node, {"promotionid", "action", "isdeleted", "promotionupdatetime", "promotionupdatedate"})
     code = identifier(value(f, "promotionid"), "promotion ID")
     stamp = value(f, "promotionupdatetime", "promotionupdatedate")
     if deleted(f):
         return code, Row(None, source_time(stamp), stamp)
-    return code, Row(normalize_promotion(node, code), source_time(stamp), stamp)
+    return code, Row(normalize_promotion(node, code, scope), source_time(stamp), stamp)
 
 
 def store_rows(head, subchain):
@@ -182,7 +182,7 @@ def parse_feed(source, content):
         if kind.startswith("Price"):
             rows = merge_rows(price(node, kind == "Price") for node in records(head.get("items"), "item"))
         else:
-            rows = merge_rows(promotion(node) for node in records(head.get("promotions"), "promotion"))
+            rows = merge_rows(promotion(node, scope) for node in records(head.get("promotions"), "promotion"))
     if kind in ("Stores", "PriceFull") and not any(row.value is not None for row in rows.values()):
         raise FeedError("Empty full registry or price snapshot")
     try:

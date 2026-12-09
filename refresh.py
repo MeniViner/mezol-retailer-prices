@@ -24,6 +24,7 @@ from collector_contract import observation, success, failure, may_replace, finge
 from collector_archive import open_archive, read_member
 from collector_payload import unpack
 from retailer_sources import discover, hosts_for
+from retailer_fields import weight_declaration
 
 ROOT = Path("site")
 CHAINS = json.loads(Path(__file__).with_name("chains.json").read_text())
@@ -42,7 +43,8 @@ def compact(x):
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 def barcode(code):
-    return (len(code) in (8,12,13,14) and not code.startswith(("2","02"))
+    return (len(code) in (8,12,13,14) and code.isascii() and code.isdigit() and int(code) != 0
+            and not code.startswith(("2","02"))
             and sum(int(n)*(1 if i%2==0 else 3) for i,n in enumerate(reversed(code)))%10 == 0)
 
 def identity(name):
@@ -76,7 +78,16 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
         success(observed, 'parsing')
         observed['_stage'] = 'identity'
     def tag(e): return e.tag.rsplit("}",1)[-1].lower() if isinstance(e.tag,str) else ""
-    head = {tag(e):(e.text or "").strip() for e in root}
+    def scalars(node, checked):
+        output = {}
+        for field in node:
+            name, value = tag(field), (field.text or "").strip()
+            if name in checked and (len(field) or (name in output and output[name] != value)):
+                raise UnusablePrices('conflicting_or_nested_source_field')
+            output[name] = value
+        return output
+
+    head = scalars(root, {"chainid", "subchainid", "storeid"})
     inside = int(head["subchainid"])
     xml_number = int(head["storeid"])
     proof = None
@@ -93,13 +104,15 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
     if items is None: raise ValueError("Missing Items collection")
     records = {}
     missing_weight = 0
+    weight_alias_keys = set()
     conflicts = set()
     pack_confirmation = False
     for item in items:
-        f = {tag(e):(e.text or "").strip() for e in item}
+        f = scalars(item, {"itemcode", "itemtype", "itemprice", "itemname", "itemnm", "quantity",
+                           "unitqty", "unitofmeasure", "bisweighted", "isweighted", "blsweighted"})
         code = f.get("itemcode","")
         label = f.get("itemname") or f.get("itemnm")
-        weighted = f.get("bisweighted",f.get("isweighted","")).lower()
+        weighted, used_weight_alias = weight_declaration(chain, f)
         if not weighted: missing_weight += 1
         if (chain=="citymarket:citymarket" and not weighted and f.get("itemtype")=="1"
                 and code in known_packs):
@@ -110,6 +123,7 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
             price = Decimal(f.get("itemprice",""))
             if not price.is_finite() or not 0 < price <= 1000000: continue
             cents = int((price*100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if cents <= 0: continue
         except (InvalidOperation, ValueError): continue
         try: qty = float(f.get("quantity",""))
         except ValueError: qty = 0
@@ -121,15 +135,21 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
         row = [key,label,qty,unit,f.get("manufacturename") or f.get("manufacturername",""),cents,weight]
         if key in records and records[key][1:] != row[1:]: conflicts.add(key)
         records[key] = row
+        if used_weight_alias: weight_alias_keys.add(key)
     for key in conflicts: records.pop(key,None)
+    weight_alias_keys.difference_update(conflicts)
     if not records:
         reason = 'missing_weight_semantics' if missing_weight else 'empty_or_unusable_items'
         raise UnusablePrices(reason)
     key = f"{chain}|{inside}|{number}"
     if observed is not None: success(observed, 'identity', key=key, rows=len(records))
+    if observed is not None and weight_alias_keys:
+        observed['weightDeclaration'] = {'field':'blsWeighted', 'retailer':'wolt:wolt',
+                                         'acceptedRows':len(weight_alias_keys)}
     stamp = when.isoformat(sep=" ",timespec="seconds")
     blob = gzip.compress(compact({"key":key,"gln":gln,"stamp":stamp,"file":name,"rows":list(records.values())}),compresslevel=5,mtime=0)
     return key, blob, {"stamp":stamp,"file":name,"gln":gln,"count":len(records),"source":source, **({"weightFromCatalogue":True} if pack_confirmation else {}), **({"binding":proof} if proof else {}),
+                      **({'weightFieldAlias':'blsWeighted'} if weight_alias_keys else {}),
                       "sha256":hashlib.sha256(blob).hexdigest(),"checkedAt":NOW.isoformat(timespec="seconds"),
                       "observationVersion":1,"rawSha256":fingerprint(data),"sourceEffectiveAt":when.replace(tzinfo=ZoneInfo("Asia/Jerusalem")).isoformat(),
                       "observedAt":datetime.now(ZoneInfo("Asia/Jerusalem")).isoformat(timespec="seconds"),

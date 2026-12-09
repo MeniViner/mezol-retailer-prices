@@ -2,20 +2,22 @@ import gzip
 import io
 import json
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from email.message import Message
 from pathlib import Path
 from unittest.mock import Mock
+import socket
 
 import pytest
 import refresh
-from collector_http import Budget, SafeClient, SourceError, public_url
+from audit_collect import official_one
+from collector_http import Budget, SafeClient, SourceError, connect_public, public_url
 from collector_contract import may_replace, observation, failure
 from collector_payload import unpack
 from collector_archive import RangeReader
-from portal_lists import published
+from portal_lists import KT, KT_DOWNLOAD_HOST, published
 from carrefour_ids import store_bindings
-from retailer_sources import AdapterClient
+from retailer_sources import AdapterClient, discover
 
 
 def payload(gln='5144744100002', sub=1, store=1, weighted='0', items=True):
@@ -37,10 +39,77 @@ def test_kt_envelope_and_wrong_host():
     assert list(published('kt:kt', c, date.today())) == [(rows[0]['name'], rows[0]['url'])]
 
 
+@pytest.mark.parametrize('xml_gln', ['5144744100002', '7290000000003'])
+def test_kt_audit_uses_newest_recent_same_chain_directory(monkeypatch, xml_gln):
+    gln, today = '5144744100002', refresh.TODAY
+    current = f'Stores{gln}-000-{today:%Y%m%d}-000000.xml.gz'
+    older = f'Stores{gln}-000-{today - timedelta(days=1):%Y%m%d}-000000.xml.gz'
+    future = f'Stores{gln}-000-{today + timedelta(days=1):%Y%m%d}-000000.xml.gz'
+    download = f'https://{KT_DOWNLOAD_HOST}/{current}'
+    rows = [{'type': 'Stores', 'name': source, 'url': f'https://{KT_DOWNLOAD_HOST}/{source}'}
+            for source in (older, future, current.replace(gln, '7290000000003'), current)]
+    rows.append({'type': 'Stores', 'name': current, 'url': f'https://other.example/{current}'})
+    xml = f'''<Root><ChainID>{xml_gln}</ChainID><LastUpdateDate>{today}</LastUpdateDate>
+      <LastUpdateTime>00:00:00</LastUpdateTime><SubChains><SubChain><SubChainID>001</SubChainID>
+      <Stores><Store><StoreID>1</StoreID><StoreType>2</StoreType><StoreName>Fixture online</StoreName>
+      </Store></Stores></SubChain></SubChains></Root>'''.encode()
+    transport = client([Reply(body=json.dumps({'data': rows}).encode()), Reply(body=gzip.compress(xml))],
+                       hosts={'list-files.w5871031-kt.workers.dev', KT_DOWNLOAD_HOST})
+    get = Mock(wraps=transport.get)
+    monkeypatch.setattr(transport, 'get', get)
+    monkeypatch.setattr('collector_http.SafeClient', lambda *args, **kwargs: transport)
+
+    result = official_one('kt:kt', refresh.CHAINS['kt:kt'])
+    assert [call.args[0] for call in get.call_args_list] == [KT, download]
+    if xml_gln == gln:
+        assert result['status'] == 'available' and result['file'] == current
+        assert [store['store_type'] for store in result['stores']] == [2]
+        assert len(result['source_sha256']) == 64
+    else:
+        assert result['status'] == 'unavailable' and result['error_code'] == 'registry_gln_mismatch'
+        assert result['stores'] == []
+
+
+def test_transport_connects_only_to_the_validated_numeric_address(monkeypatch):
+    target = ('93.184.216.34', 443)
+    resolver = Mock(return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', target)])
+    sock = Mock()
+    monkeypatch.setattr(socket, 'getaddrinfo', resolver)
+    monkeypatch.setattr(socket, 'socket', lambda *args: sock)
+    assert connect_public(('feed.example', 443), 2) is sock
+    sock.connect.assert_called_once_with(target)
+    resolver.assert_called_once_with('feed.example', 443, type=socket.SOCK_STREAM)
+    resolver.return_value.append((socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 443)))
+    with pytest.raises(SourceError, match='non_public_address'):
+        connect_public(('feed.example', 443), 2)
+    assert sock.connect.call_count == 1
+
+
 def test_netiv_variable_columns():
     c = Mock()
     c.get.return_value.raise_for_status.return_value.content = f'<table><tbody><tr><td>{name()}</td><td><a href="/Prices/Download?fileName={name()}">download</a></td></tr></tbody></table>'.encode()
     assert next(published('netivhesed:netivhesed', c, date.today()))[0] == name()
+
+
+def test_city_market_discovers_extensionless_full_price_without_relaxing_identity():
+    chain, gln = 'citymarket:citymarket', '7290000000003'
+    plain = f'PriceFull{gln}-001-{refresh.TODAY:%Y%m%d}0000'
+    archive = f'PriceFull{gln}-000-009-{refresh.TODAY:%Y%m%d}-000000.gz'
+    rows = [(plain, '/downloadFile/one'), (archive, '/downloadFile/nine'),
+            (plain.replace('PriceFull', 'PromoFull'), '/downloadFile/promotions'),
+            (f'{plain}.exe', '/downloadFile/invalid'), (plain, 'https://other.example/foreign')]
+    table = ''.join(f'<tr><td>Branch</td><td>{name}</td><td><a href="{link}">download</a></td></tr>'
+                    for name, link in rows)
+    client = Mock()
+    client.get.return_value.raise_for_status.return_value.content = f'<table><tbody>{table}</tbody></table>'.encode()
+
+    names, _ = discover(chain, client, refresh.TODAY)
+    assert list(names) == [(plain, 'https://www.citymarket-shops.co.il/downloadFile/one'),
+                           (archive, 'https://www.citymarket-shops.co.il/downloadFile/nine')]
+    key, _, entry = refresh.branch_file(chain, plain, payload(gln=gln, sub=0), 'retailer')
+    assert key == f'{chain}|0|1' and entry['file'] == plain
+    with pytest.raises(ValueError, match='Unverified alternative store ID'):
+        refresh.branch_file(chain, plain, payload(gln=gln, sub=0, store=9), 'retailer')
 
 
 def test_cerberus_text_plain_json_is_validated_before_relabeling():
@@ -57,6 +126,17 @@ def test_identity_provenance_and_original_format():
     assert key == 'kt:kt|1|1'
     assert json.loads(gzip.decompress(blob))['rows'][0][5:] == [590, False]
     assert entry['identityStatus'] == 'verified' and len(entry['rawSha256']) == 64
+
+
+def test_price_rows_keep_zero_and_ambiguous_evidence_out_of_a_release():
+    for raw in (
+        payload().replace(b'5.90', b'0.001'),
+        payload().replace(b'<ItemPrice>5.90', b'<ItemPrice>4.90</ItemPrice><ItemPrice>5.90'),
+        payload().replace(b'<StoreID>1', b'<StoreID>7</StoreID><StoreID>1'),
+    ):
+        with pytest.raises(refresh.UnusablePrices):
+            refresh.branch_file('kt:kt', name(), raw, 'retailer')
+    assert refresh.barcode('0000000000000') is False
 
 
 @pytest.mark.parametrize('gln,sub,store', [('7290058289400',1,1),('5144744100002',2,1),('5144744100002',1,2)])
@@ -112,8 +192,8 @@ class Reply(io.BytesIO):
         for k,v in headers.items(): self.headers[k]=v
 
 
-def client(replies,budget=None):
-    c=SafeClient({'feed.example'},budget or Budget(interval=0),retries=0,validate_dns=False)
+def client(replies,budget=None,*,hosts=('feed.example',)):
+    c=SafeClient(set(hosts),budget or Budget(interval=0),retries=0,validate_dns=False)
     c.opener=Mock()
     c.opener.open.side_effect=replies
     return c
