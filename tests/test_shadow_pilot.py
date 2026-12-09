@@ -499,6 +499,19 @@ def test_proposal_preserves_old_evidence_and_never_schedules(rig, tmp_path):
         propose(rig.file, rig.paths, rig.plan, HEAD, rig.clock, destination=tmp_path/'sneaky')
 
 
+def test_copied_legacy_plan_cannot_bypass_restart_authorization(rig, tmp_path):
+    from shadow_pilot.restart import authorize
+    clean = tmp_path/'detached'
+    clean.mkdir()
+    copy = clean/'pilot-plan.json'
+    copy.write_bytes(rig.file.read_bytes())
+    plan = Plan.read(copy)
+    for digest in (None, plan.digest):
+        with pytest.raises(ValueError, match='Missing restart binding'):
+            authorize(plan, copy, runner.Paths(clean/'runtime'), HEAD, rig.clock, digest, None)
+    assert not (clean/'runtime').exists()
+
+
 def test_prepared_window_requires_approved_hash_code_review_and_untampered_record(rig, tmp_path):
     from shadow_pilot.restart import authorize, propose
     from test_source_gate import review

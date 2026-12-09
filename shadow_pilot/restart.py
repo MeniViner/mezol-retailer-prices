@@ -50,9 +50,9 @@ def propose(plan_file, paths, plan, head, clock, *, first_date=None, destination
 
 def authorize(plan, plan_file, paths, head, clock, approved_digest, review_dir):
     if plan.restart is None:
-        if (plan_file.resolve().parent/'prior-status.json').exists() or approved_digest is not None:
-            raise ValueError('Missing restart binding')
-        return  # Existing reviewed schedule retains its original execution path.
+        # A copied plan cannot prove it was ever approved. Legacy windows
+        # remain available only for preflight, status and prospective planning.
+        raise ValueError('Missing restart binding. Prepare and approve a prospective plan')
     if approved_digest != plan.digest or head != plan.restart['implementation_head']:
         raise ValueError('The release owner must confirm the new plan hash and exact clean revision')
     root = plan_file.resolve().parent
