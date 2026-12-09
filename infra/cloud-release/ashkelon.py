@@ -1,4 +1,4 @@
-"""Build an independently refreshed Ashkelon retailer partition from direct feeds."""
+"""Build an independently refreshed city/retailer partition from direct feeds."""
 import argparse
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -39,6 +39,14 @@ PARTITIONS = {
     'cerberus:ramilevi': (('1', '56'),),
     'cerberus:osherad': (('1', '22'),),
 }
+REGIONAL_BRANCHES = {
+    REGION: PARTITIONS,
+    'tel-aviv': {'shufersal:shufersal': (('1', '7'),)},
+}
+CITIES = {
+    REGION: ('אשקלון', 7100),
+    'tel-aviv': ('תל אביב-יפו', 5000),
+}
 MAX_ARCHIVE = 24_000_000
 MAX_INPUT = 6_000_000
 MAX_CAPTURE = 32_000_000
@@ -74,8 +82,8 @@ def direct_hosts(source):
     return {host, *extra.get(source, ())}
 
 
-def partition_key(source):
-    return f"{REGION}--{CHAINS[source]['expected_gln']}"
+def partition_key(source, region=REGION):
+    return f"{region}--{CHAINS[source]['expected_gln']}"
 
 
 def is_direct_url(url, source, name):
@@ -185,8 +193,9 @@ def captured(path, branches, *, price_only=False):
         yield row, data
 
 
-def retailer_evidence(capture, clock, branches=BRANCHES, *, skip_other_branches=False, price_only=False):
+def retailer_evidence(capture, clock, branches=BRANCHES, *, region=REGION, skip_other_branches=False, price_only=False):
     registries, feeds, evidence = {}, [], []
+    city, code = CITIES[region]
     for row, data in captured(capture, branches, price_only=price_only):
         source = row['source_id']
         gln = CHAINS[source]['expected_gln']
@@ -203,7 +212,7 @@ def retailer_evidence(capture, clock, branches=BRANCHES, *, skip_other_branches=
                     or not row['filename'].lower().startswith('stores' + gln)):
                 raise ValueError('Invalid official Stores registry binding')
             physical = [r.model_dump() for r in registry.stores
-                        if str(r.city).strip() in {'7100', 'אשקלון'} and str(r.store_type) == '1']
+                        if str(r.city).strip() in {str(code), city} and str(r.store_type) == '1']
             registries[source] = {'status': 'available', 'gln': gln, 'file': row['filename'],
                                   'source_sha256': row['sha256'], 'url': row['url'],
                                   'observed_at': row['observed_at'], 'stores': physical}
@@ -241,14 +250,14 @@ def in_window(stamp, clock):
     return bool(observed.tzinfo and timedelta() <= clock - observed <= PRICE_AGE)
 
 
-def capture_witnesses(capture, selected, clock):
+def capture_witnesses(capture, selected, clock, region=REGION):
     if capture is None:
         return
-    for source, stores in PARTITIONS.items():
+    for source, stores in REGIONAL_BRANCHES[region].items():
         if source == selected:
             continue
         try:
-            registries, feeds, _ = retailer_evidence(capture, clock, {source: stores}, price_only=True)
+            registries, feeds, _ = retailer_evidence(capture, clock, {source: stores}, region=region, price_only=True)
         except (OSError, ValueError, KeyError, TypeError):
             continue  # Bad optional evidence cannot suppress a verified source partition.
         physical = {(str(int(row['sub_chain_id'])), str(int(row['store_id'])))
@@ -263,14 +272,15 @@ def capture_witnesses(capture, selected, clock):
                     yield {'scope': list(scope), 'provenance': provenance, 'value': row.value}
 
 
-def validated_witness(record, selected, clock):
+def validated_witness(record, selected, clock, region):
     scope = record['scope']
     [source, gln, sub, store] = scope
     provenance = record['provenance']
     name, link = provenance['filename'], provenance['url']
     product = record['value']['product']
     pin, observed = provenance['published_at'], provenance['observed_at']
-    if (source == selected or source not in PARTITIONS or (sub, store) not in PARTITIONS[source]
+    scope_options = REGIONAL_BRANCHES[region]
+    if (source == selected or source not in scope_options or (sub, store) not in scope_options[source]
             or gln != CHAINS[source]['expected_gln'] or filename_scope(name) != (gln, sub, store)
             or not name.lower().startswith('pricefull') or not is_direct_url(link, source, name)
             or not DIGEST.fullmatch(provenance['sha256']) or not in_window(pin, clock)
@@ -282,7 +292,7 @@ def validated_witness(record, selected, clock):
     return count is not None and count % 1 == 0 and product['quantity_in_package_raw'] is None
 
 
-def prior_witnesses(prior, source, clock):
+def prior_witnesses(prior, source, clock, region=REGION):
     if prior is None:
         return
     path, digest = Path(prior[0]), prior[1]
@@ -299,12 +309,12 @@ def prior_witnesses(prior, source, clock):
                 if meta.file_size > MAX_DETAILS or meta.compress_type != ZIP_STORED:
                     return
                 details = strict_json(archive.read(meta))
-        if (details['region'] != REGION or details['kind'] != 'retailer_snapshot'
-                or details['partition'] != partition_key(source)):
+        if (details['region'] != region or details['kind'] != 'retailer_snapshot'
+                or details['partition'] != partition_key(source, region)):
             return
         for record in details.get('package_witness_evidence', []):
             try:
-                valid = validated_witness(record, source, clock)
+                valid = validated_witness(record, source, clock, region)
             except (ValueError, TypeError, KeyError, AttributeError):
                 continue
             if valid:
@@ -353,18 +363,20 @@ def enrich(record, witnesses, *, retained=None):
             'provenance': dict(record['provenance'], package_evidence=evidence)}
 
 
-def assemble(capture, destination, clock, *, source=None, witness_capture=None, prior=None):
-    branches = {source: PARTITIONS[source]} if source else BRANCHES
-    registries, feeds, evidence = retailer_evidence(capture, clock, branches, skip_other_branches=source is None)
+def assemble(capture, destination, clock, *, source=None, region=REGION, witness_capture=None, prior=None):
+    branches = {source: REGIONAL_BRANCHES[region][source]} if source else BRANCHES
+    registries, feeds, evidence = retailer_evidence(capture, clock, branches, region=region,
+                                                   skip_other_branches=source is None)
     directory = {'day': clock.date().isoformat(), 'stores': {}}
     published, verification, observations, price_baselines = {}, {}, [], {}
     verified_sizes = {row["sha256"]: row["bytes"] for row in evidence}
     scope_key = lambda scope: '|'.join((scope[0], *scope[2:]))
-    for source, report in registries.items():
+    city, code = CITIES[region]
+    for retailer, report in registries.items():
         for row in report['stores']:
-            key = f"{source}|{int(row['sub_chain_id'])}|{int(row['store_id'])}"
-            directory['stores'][key] = [source, row['name'], row['address'], 'אשקלון',
-                                        7100, '1', report['observed_at'], report['gln'], False]
+            key = f"{retailer}|{int(row['sub_chain_id'])}|{int(row['store_id'])}"
+            directory['stores'][key] = [retailer, row['name'], row['address'], city,
+                                        code, '1', report['observed_at'], report['gln'], False]
     for batch in feeds:
         if batch.family == 'price':
             price_baselines[batch.scope] = batch
@@ -386,7 +398,7 @@ def assemble(capture, destination, clock, *, source=None, witness_capture=None, 
             'sha256': batch.sha256, 'download_ok': True, 'parse_ok': True, 'identity_ok': True, 'retained': False,
         })
     if set(published) != set(branches) or any(len(rows) != len(branches[key]) for key, rows in published.items()):
-        raise ValueError('Missing an admitted Ashkelon grocery branch; leave the active release in place')
+        raise ValueError('Missing an admitted grocery branch; leave the active partition in place')
     documents = {'chains.json': {source: CHAINS[source] for source in published},
                  'official-stores.json': registries, 'national-directory.json': directory}
     documents.update({f'{source.replace(":", "-")}/index.json': {'stores': rows}
@@ -409,8 +421,9 @@ def assemble(capture, destination, clock, *, source=None, witness_capture=None, 
                     engine.apply(batch)
             engine.expire(clock.isoformat())
             current = [record for scope in price_baselines for record in engine.current('price', scope)]
-            witnesses = package_witnesses(itertools.chain(current, capture_witnesses(witness_capture, source, clock),
-                                                        prior_witnesses(prior, source, clock)))
+            witnesses = package_witnesses(itertools.chain(
+                current, capture_witnesses(witness_capture, source, clock, region),
+                prior_witnesses(prior, source, clock, region)))
             histories = export_partitions(engine.db, history_dir)
             for scope, baseline in price_baselines.items():
                 price = [enrich(record, witnesses, retained=retained) for record in engine.current('price', scope)]
@@ -427,18 +440,18 @@ def assemble(capture, destination, clock, *, source=None, witness_capture=None, 
         src = Sources(work, incremental=snapshots, history=history_dir, store_directory=directory_path)
         tree = work / 'regional-tree'
         keys = [scope_key(scope) for scope in price_baselines]
-        manifest = build(src, {REGION: keys}, tree, as_of=clock.isoformat(), compact_search=True)
-        if manifest['regions'][REGION]['resolved_stores'] != len(keys):
+        manifest = build(src, {region: keys}, tree, as_of=clock.isoformat(), compact_search=True)
+        if manifest['regions'][region]['resolved_stores'] != len(keys):
             raise ValueError('Serving compiler did not resolve all admitted physical branches')
         details = {
-            'kind': 'retailer_snapshot', 'region': REGION, 'sources': len(published), 'stores': len(keys),
+            'kind': 'retailer_snapshot', 'region': region, 'sources': len(published), 'stores': len(keys),
             **counted, 'history_events': sum(row['events'] for row in histories),
             'price_baseline_at': min(batch.published_at for batch in price_baselines.values()),
             'promotion_baseline_at': min((b.published_at for b in feeds if b.family == 'promo'), default=None),
             'source_provenance': evidence,
         }
         if source:
-            details['partition'] = partition_key(source)
+            details['partition'] = partition_key(source, region)
             details['package_witness_evidence'] = [strict_json(raw.encode()) for raw in sorted(retained)]
         pack(tree, destination, details)
     return details
@@ -463,22 +476,27 @@ def pack(tree, destination, details):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--region', default=REGION, choices=REGIONAL_BRANCHES, help='Logical city region')
     parser.add_argument('--source', choices=PARTITIONS, help='Refresh one retailer independently')
     parser.add_argument('--capture', type=Path, help='Reuse a digest-verified direct capture manifest')
     parser.add_argument('--witness-capture', type=Path, help='Optional independently verified package evidence')
     parser.add_argument('--prior-archive', nargs=2, metavar=('ARCHIVE', 'SHA256'),
                         help='Reuse unexpired package evidence from this partition’s pinned prior archive')
     args = parser.parse_args()
+    available = REGIONAL_BRANCHES[args.region]
+    if (args.source is None and args.region != REGION) or (args.source is not None and args.source not in available):
+        parser.error('Choose an admitted retailer for the selected region')
     if args.prior_archive and not args.source:
         parser.error('--prior-archive requires --source')
-    args.output.mkdir(parents=True, exist_ok=True)
-    name = partition_key(args.source) if args.source else REGION
-    branches = {args.source: PARTITIONS[args.source]} if args.source else BRANCHES
+    name = partition_key(args.source, args.region) if args.source else REGION
+    branches = {args.source: available[args.source]} if args.source else BRANCHES
     try:
+        args.output.mkdir(parents=True, exist_ok=True)
         capture_dir = f'{name}-capture' if args.source else 'capture'
         capture = args.capture or live_capture(args.output / capture_dir, branches)
         result = assemble(capture, args.output / f'{name}.zip', now(),
-                          source=args.source, witness_capture=args.witness_capture, prior=args.prior_archive)
+                          source=args.source, region=args.region, witness_capture=args.witness_capture,
+                          prior=args.prior_archive)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         if args.source is None:
             raise

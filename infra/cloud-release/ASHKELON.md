@@ -1,4 +1,4 @@
-# Ashkelon partition
+# Independent city retailer partitions
 
 The Ashkelon public catalog pointer referenced SHA-256 d32c998f65b0473ae8d736c344866fe1004caed9cbee0552fe8e18f5fa811ed7 on 9 December 2026. Its actual bytes matched the digest. It listed 14 stores, including two pharmacy banners and two Carrefour identity mismatches. Its newest seller price files were issued on 8 December. The normalized legacy catalog omits package counts and Carrefour rows had intermediary archive provenance. We used its grocery branch directory as a discovery input. The independently audited national directory also identified the three grocery chains and exact branch scopes admitted here. [Ashkelon catalog pointer](https://meniviner.github.io/mezol-ashkelon-feed/latest.json) · [National directory](https://meniviner.github.io/mezol-ashkelon-feed/national-directory.json)
 
@@ -12,6 +12,8 @@ The independent collector verifies an official physical store record in Ashkelon
 | `cerberus:ramilevi` | Ashkelon 056 | `ashkelon--7290058140886` |
 | `cerberus:osherad` | Ashkelon 022 | `ashkelon--7290103152017` |
 
+The same collector supports Shufersal Sheli Arlozorov 007 at Arlozorov 53 in Tel Aviv-Yafo. The official registry lists city code 5000 and physical store type 1. `--region tel-aviv --source shufersal:shufersal` collects this branch into `tel-aviv--7290027600007`, whose serving files stay under the logical region `tel-aviv`.
+
 Carrefour and Shuk HaYir source rows can omit the package count. For a known, unweighted GTIN, the compiler can use an explicit whole count from a different retailer whose normalized non-placeholder name, manufacturer and declared package content size agree exactly. Conflicting package counts leave the item scoped to the reporting store. Each derived count carries its witness scope, official filename, SHA-256, public URL and original missing marker with its offer provenance. The compiler does not infer stock from price files. Promotions use the existing deterministic evaluator, with unsupported terms retained as such. History contains source-backed transitions between actually acquired PriceFull versions. Carried or absent price data remains distinct from seller checkout verification.
 
 An independent build can receive `--witness-capture` for previously verified direct files or `--prior-archive ARCHIVE SHA256` for the same partition’s pinned prior release. Prior evidence keeps its original publication and observation timestamps and expires after 48 hours. The compiler verifies the digest, official source, branch scope and fresh timestamps before reusing a prior witness. Missing optional evidence leaves products scoped to their original source and does not require refreshing a sibling retailer.
@@ -21,6 +23,7 @@ The existing serving engine reads both the original v1 catalog and optional comp
 ```sh
 PYTHONPATH=. python infra/cloud-release/ashkelon.py OUT
 PYTHONPATH=. python infra/cloud-release/ashkelon.py OUT --source carrefour:carrefour
+PYTHONPATH=. python infra/cloud-release/ashkelon.py OUT --region tel-aviv --source shufersal:shufersal
 PYTHONPATH=. python infra/cloud-release/publish_regional.py --describe OUT/ashkelon.zip
 PYTHONPATH=. python infra/cloud-release/publish_regional.py OUT/ashkelon.zip OUT/ness-ziona.zip
 ```

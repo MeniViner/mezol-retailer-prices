@@ -22,19 +22,20 @@ SHUF_GLN = '7290027600007'
 OSHER = 'cerberus:osherad'
 
 
-def fixture_capture(tmp_path, *, xml_store='056'):
-    stores = (f'<Root><ChainID>{RAMI_GLN}</ChainID><LastUpdateDate>2026-12-09</LastUpdateDate>'
+def fixture_capture(tmp_path, *, source=RAMI, gln=RAMI_GLN, store='056', city='אשקלון',
+                    host='url.publishedprices.co.il', xml_store=None):
+    stores = (f'<Root><ChainID>{gln}</ChainID><LastUpdateDate>2026-12-09</LastUpdateDate>'
               '<LastUpdateTime>00:00:00</LastUpdateTime><SubChains><SubChain><SubChainID>001</SubChainID>'
-              '<Stores><Store><StoreID>056</StoreID><StoreType>1</StoreType><StoreName>אשקלון לדוגמה</StoreName>'
-              '<Address>הפרחים 1</Address><City>אשקלון</City></Store></Stores></SubChain></SubChains></Root>').encode()
-    prices = xml('PriceFull', item(), store=xml_store, gln=RAMI_GLN)
+              f'<Stores><Store><StoreID>{store}</StoreID><StoreType>1</StoreType><StoreName>סניף לדוגמה</StoreName>'
+              f'<Address>הפרחים 1</Address><City>{city}</City></Store></Stores></SubChain></SubChains></Root>').encode()
+    prices = xml('PriceFull', item(), store=xml_store or store, gln=gln)
     records = []
-    for name, content, kind in ((f'Stores{RAMI_GLN}-000-20261209-040000.xml', stores, 'stores'),
-                                (f'PriceFull{RAMI_GLN}-001-056-20261209-050000.gz', prices, 'feed')):
+    for name, content, kind in ((f'Stores{gln}-000-20261209-040000.xml', stores, 'stores'),
+                                (f'PriceFull{gln}-001-{store}-20261209-050000.gz', prices, 'feed')):
         body = gzip.compress(content, mtime=0) if name.endswith('.gz') else content
         (tmp_path / name).write_bytes(body)
-        records.append({'source_id': RAMI, 'filename': name, 'kind': kind, 'observed_at': CLOCK.isoformat(),
-                        'url': f'https://url.publishedprices.co.il/file/d/{name}', 'sha256': sha256(body).hexdigest()})
+        records.append({'source_id': source, 'filename': name, 'kind': kind, 'observed_at': CLOCK.isoformat(),
+                        'url': f'https://{host}/file/d/{name}', 'sha256': sha256(body).hexdigest()})
     # Unrelated failure in a combined prior capture cannot affect the selected chain.
     records.append({'source_id': OSHER, 'filename': '../../bad', 'url': 'https://other.invalid/secret?token=hidden'})
     path = tmp_path / 'capture.json'
@@ -59,6 +60,27 @@ def test_mismatched_selected_xml_never_emits_an_archive(tmp_path):
     with pytest.raises(FeedError, match='branch differs'):
         COLLECTOR['assemble'](fixture_capture(tmp_path, xml_store='057'), destination, CLOCK, source=RAMI)
     assert not destination.exists()
+
+
+def test_default_archive_keeps_the_original_region_key_without_source_suffix(tmp_path, monkeypatch):
+    assemble = COLLECTOR['assemble']
+    monkeypatch.setitem(assemble.__globals__, 'BRANCHES', {RAMI: (('1', '56'),)})
+    result = assemble(fixture_capture(tmp_path), tmp_path / 'ashkelon.zip', CLOCK)
+    assert result['region'] == 'ashkelon'
+    assert 'partition' not in result
+
+
+def test_tel_aviv_checks_official_city_code_and_preserves_its_own_logical_region(tmp_path):
+    capture = fixture_capture(tmp_path, source=SHUF, gln=SHUF_GLN, store='007', city='5000',
+                              host='prices.shufersal.co.il')
+    destination = tmp_path / f'tel-aviv--{SHUF_GLN}.zip'
+    result = COLLECTOR['assemble'](capture, destination, CLOCK, source=SHUF, region='tel-aviv')
+    assert result['partition'] == f'tel-aviv--{SHUF_GLN}'
+    with ZipFile(destination) as archive:
+        assert set(json.loads(archive.read(MANIFEST))['regions']) == {'tel-aviv'}
+        assert store_path('ashkelon') not in archive.namelist()
+        served = json.loads(gzip.decompress(archive.read(store_path('tel-aviv'))))
+        assert list(served['stores']) == [f'mezol:store:v1:{SHUF_GLN}:1:7']
 
 
 def test_prior_witness_is_bound_to_actual_authority_partition_digest_and_expiry(tmp_path):
