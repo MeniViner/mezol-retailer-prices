@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 from urllib.error import HTTPError
-from urllib.parse import urlsplit, urljoin
+from urllib.parse import urlsplit
 
 BASE = 'https://meniviner.github.io/mezol-retailer-prices/'
 DIRECTORY = 'https://meniviner.github.io/mezol-ashkelon-feed/national-directory.json'
@@ -37,45 +37,19 @@ def fetch(url):
     return client.get(url).raise_for_status().content
 
 
-def official_one(chain, config):
-    # Run in a deadline-limited subprocess; do not change collector implementations.
+def official_one(chain, config, *, parent_budget=None):
+    from collector_http import Budget, SafeClient, SourceError
+    from retailer_sources import AdapterClient, CHAINS, hosts_for
     from israeli_prices import FileType, StoresFile, get_adapter, parse
-    from israeli_prices.core.http import HttpClient
-    class BudgetClient(HttpClient):
-        def __init__(self):
-            super().__init__(timeout=8, retries=1)
-            self.remaining = 8
-            self._client.follow_redirects = False
-        def _request(self, method, url, **kwargs):
-            if not self.remaining:
-                raise ValueError('request_budget_exhausted')
-            self.remaining -= 1
-            time.sleep(0.25)
-            # No automatic redirects, authentication workarounds or alternate proxies.
-            with self._client.stream(method, url, **kwargs) as response:
-                if response.status_code in (301,302,303,307,308):
-                    target = urljoin(url, response.headers.get('location',''))
-                    old, new = urlsplit(url), urlsplit(target)
-                    if (new.scheme != 'https' or old.hostname != new.hostname or new.username
-                            or new.password or new.port not in (None,443)):
-                        raise ValueError('redirect_outside_same_https_host')
-                    next_method = 'GET' if response.status_code == 303 or (response.status_code in (301,302) and method == 'POST') else method
-                    return self._request(next_method, target, **({} if next_method == 'GET' else kwargs))
-                response.raise_for_status()
-                body = bytearray()
-                for chunk in response.iter_bytes():
-                    body.extend(chunk)
-                    if len(body) > LIMIT:
-                        raise ValueError('response_too_large')
-                import httpx
-                return httpx.Response(response.status_code, headers={k:v for k,v in response.headers.items() if k.lower() not in ('content-encoding','content-length')},
-                                      content=bytes(body), request=response.request)
     result = {'source_id': chain, 'observed_at': utcnow(), 'portal': config['portal'],
               'status': 'unavailable', 'stores': [], 'error': None}
     if not config.get('adapter') and chain != 'citymarket:citymarket':
         result.update(status='unsupported', error='no_configured_library_adapter')
         return result
-    client = BudgetClient()
+    budget = Budget(requests=8, bytes_limit=LIMIT, interval=1.1, parent=parent_budget,
+                    deadline=time.monotonic() + 35)
+    hosts = hosts_for(chain) if chain in CHAINS else {urlsplit(config['portal']).hostname}
+    client = SafeClient(hosts, budget, timeout=8, retries=0, max_bytes=LIMIT)
     try:
         result['stage'] = 'listing'
         if chain == 'citymarket:citymarket':
@@ -84,7 +58,7 @@ def official_one(chain, config):
             ref = None
             raw = citymarket_registry(client, datetime.now(ZoneInfo('Asia/Jerusalem')).date())
         else:
-            adapter = get_adapter(config['adapter'], client=client)
+            adapter = get_adapter(config['adapter'], client=AdapterClient(client))
             ref = adapter.latest(FileType.STORES)
             result['stage'] = 'download'
             raw = adapter.download(ref)
@@ -99,16 +73,25 @@ def official_one(chain, config):
             parsed = parse(xml)
         if not isinstance(parsed, StoresFile) or not parsed.stores:
             raise ValueError('empty_or_non_stores_file')
+        if config.get('expected_gln') and parsed.chain_id != config['expected_gln']:
+            raise ValueError('registry_gln_mismatch')
         result.update(status='available', file=ref.name if ref else None, source_sha256=hashlib.sha256(raw).hexdigest(),
                       gln=parsed.chain_id, source_timestamp=parsed.last_updated.isoformat() if parsed.last_updated else None,
-                      stores=[s.model_dump() for s in parsed.stores], requests=8-client.remaining)
+                      stores=[s.model_dump() for s in parsed.stores])
     except Exception as exc:
         # Exception messages can contain signed URLs: only persist type/status.
         result['error'] = type(exc).__name__
+        if isinstance(exc, SourceError):
+            result['error_code'] = exc.code
+            if exc.status is not None:
+                result['http_status'] = exc.status
+        elif isinstance(exc, ValueError) and str(exc) in ('empty_or_non_stores_file', 'registry_gln_mismatch'):
+            result['error_code'] = str(exc)
         response = getattr(exc, 'response', None)
         if response is not None:
             result['http_status'] = response.status_code
     finally:
+        result.update(requests=sum(budget.requests.values()), transferred_bytes=budget.bytes)
         client.close()
     return result
 

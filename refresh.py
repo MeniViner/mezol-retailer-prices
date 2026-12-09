@@ -43,7 +43,8 @@ def compact(x):
     return json.dumps(x, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 def barcode(code):
-    return (len(code) in (8,12,13,14) and not code.startswith(("2","02"))
+    return (len(code) in (8,12,13,14) and code.isascii() and code.isdigit() and int(code) != 0
+            and not code.startswith(("2","02"))
             and sum(int(n)*(1 if i%2==0 else 3) for i,n in enumerate(reversed(code)))%10 == 0)
 
 def identity(name):
@@ -77,7 +78,16 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
         success(observed, 'parsing')
         observed['_stage'] = 'identity'
     def tag(e): return e.tag.rsplit("}",1)[-1].lower() if isinstance(e.tag,str) else ""
-    head = {tag(e):(e.text or "").strip() for e in root}
+    def scalars(node, checked):
+        output = {}
+        for field in node:
+            name, value = tag(field), (field.text or "").strip()
+            if name in checked and (len(field) or (name in output and output[name] != value)):
+                raise UnusablePrices('conflicting_or_nested_source_field')
+            output[name] = value
+        return output
+
+    head = scalars(root, {"chainid", "subchainid", "storeid"})
     inside = int(head["subchainid"])
     xml_number = int(head["storeid"])
     proof = None
@@ -98,7 +108,8 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
     conflicts = set()
     pack_confirmation = False
     for item in items:
-        f = {tag(e):(e.text or "").strip() for e in item}
+        f = scalars(item, {"itemcode", "itemtype", "itemprice", "itemname", "itemnm", "quantity",
+                           "unitqty", "unitofmeasure", "bisweighted", "isweighted", "blsweighted"})
         code = f.get("itemcode","")
         label = f.get("itemname") or f.get("itemnm")
         weighted, used_weight_alias = weight_declaration(chain, f)
@@ -112,6 +123,7 @@ def branch_file(chain, name, data, source, bindings=None, known_packs=frozenset(
             price = Decimal(f.get("itemprice",""))
             if not price.is_finite() or not 0 < price <= 1000000: continue
             cents = int((price*100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if cents <= 0: continue
         except (InvalidOperation, ValueError): continue
         try: qty = float(f.get("quantity",""))
         except ValueError: qty = 0

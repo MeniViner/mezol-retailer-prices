@@ -6,10 +6,11 @@ from datetime import date
 from email.message import Message
 from pathlib import Path
 from unittest.mock import Mock
+import socket
 
 import pytest
 import refresh
-from collector_http import Budget, SafeClient, SourceError, public_url
+from collector_http import Budget, SafeClient, SourceError, connect_public, public_url
 from collector_contract import may_replace, observation, failure
 from collector_payload import unpack
 from collector_archive import RangeReader
@@ -37,6 +38,21 @@ def test_kt_envelope_and_wrong_host():
     assert list(published('kt:kt', c, date.today())) == [(rows[0]['name'], rows[0]['url'])]
 
 
+def test_transport_connects_only_to_the_validated_numeric_address(monkeypatch):
+    target = ('93.184.216.34', 443)
+    resolver = Mock(return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', target)])
+    sock = Mock()
+    monkeypatch.setattr(socket, 'getaddrinfo', resolver)
+    monkeypatch.setattr(socket, 'socket', lambda *args: sock)
+    assert connect_public(('feed.example', 443), 2) is sock
+    sock.connect.assert_called_once_with(target)
+    resolver.assert_called_once_with('feed.example', 443, type=socket.SOCK_STREAM)
+    resolver.return_value.append((socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 443)))
+    with pytest.raises(SourceError, match='non_public_address'):
+        connect_public(('feed.example', 443), 2)
+    assert sock.connect.call_count == 1
+
+
 def test_netiv_variable_columns():
     c = Mock()
     c.get.return_value.raise_for_status.return_value.content = f'<table><tbody><tr><td>{name()}</td><td><a href="/Prices/Download?fileName={name()}">download</a></td></tr></tbody></table>'.encode()
@@ -57,6 +73,17 @@ def test_identity_provenance_and_original_format():
     assert key == 'kt:kt|1|1'
     assert json.loads(gzip.decompress(blob))['rows'][0][5:] == [590, False]
     assert entry['identityStatus'] == 'verified' and len(entry['rawSha256']) == 64
+
+
+def test_price_rows_keep_zero_and_ambiguous_evidence_out_of_a_release():
+    for raw in (
+        payload().replace(b'5.90', b'0.001'),
+        payload().replace(b'<ItemPrice>5.90', b'<ItemPrice>4.90</ItemPrice><ItemPrice>5.90'),
+        payload().replace(b'<StoreID>1', b'<StoreID>7</StoreID><StoreID>1'),
+    ):
+        with pytest.raises(refresh.UnusablePrices):
+            refresh.branch_file('kt:kt', name(), raw, 'retailer')
+    assert refresh.barcode('0000000000000') is False
 
 
 @pytest.mark.parametrize('gln,sub,store', [('7290058289400',1,1),('5144744100002',2,1),('5144744100002',1,2)])

@@ -1,11 +1,14 @@
 """Adapters for A's audit, legacy Pages and C's portable records."""
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 import gzip
+from hashlib import sha256 as sha256_digest
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from audit import stamp, strict_json
+from audit import directory_rows, stamp, strict_json
 from audit_identity import gln_checksum, split_key
 from incremental.model import gtin, instant
 from object_storage.backends import sha256
@@ -44,7 +47,7 @@ class InputStore:
 
 
 class Sources:
-    def __init__(self, audit_root, *, pages=None, incremental=None, history=None):
+    def __init__(self, audit_root, *, pages=None, incremental=None, history=None, store_directory=None):
         self.paths = tuple(Path(path) if path is not None else None for path in (
             audit_root, pages, incremental, history,
         ))
@@ -59,6 +62,36 @@ class Sources:
                 or not 0 <= self.thresholds["future_tolerance_minutes"]):
             raise ValueError("Invalid audit freshness thresholds")
         self._indexes = {}
+        self.locations = {}
+        self.directory_source = None
+        self.directory_day = None
+        if store_directory is not None:
+            with Path(store_directory).open("rb") as stream:
+                raw = stream.read(8_000_001)
+            if len(raw) > 8_000_000:
+                raise ValueError("Store directory exceeds the audit input limit")
+            doc, errors = strict_json(raw), []
+            self.locations = directory_rows(doc, errors)
+            if errors or not isinstance(doc.get("day"), str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", doc["day"]):
+                raise ValueError("Invalid store directory")
+            self.directory_day = date.fromisoformat(doc["day"])
+            self.directory_source = {"source": "national_directory", "day": doc["day"], "sha256": sha256(raw)}
+
+    def city_label(self, key, identity, clock):
+        city = str(identity.get("city") or "").strip()
+        if not city or city == "ללא עיר מזוהה":
+            return {"label": None, "code": None, "provenance": None}
+        if not city.isdecimal():
+            return {"label": city, "code": None, "provenance": {"source": identity.get("metadata_source")}}
+        row = self.locations.get(key, {})
+        label = (row.get("city") or "").strip()
+        if (self.directory_day and self.directory_day <= stamp(clock).astimezone(ZoneInfo("Asia/Jerusalem")).date()
+                and identity.get("identity_status") == "resolved"
+                and row.get("gln") == identity.get("gln") and row.get("city_inferred") is False
+                and str(row.get("city_code")) == city and label and not label.isdecimal()
+                and label != "ללא עיר מזוהה"):
+            return {"label": label, "code": city, "provenance": self.directory_source}
+        return {"label": None, "code": city, "provenance": None}
 
     def identity(self, key):
         split_key(key)
@@ -180,15 +213,30 @@ class Sources:
         doc = load(directory / "manifest.json")
         if type(doc["version"]) is not int or doc["version"] != 1:
             raise ValueError("Unsupported incremental history version")
+        seen = set()
         for entry in sorted(doc["partitions"], key=lambda entry: entry["path"]):
             path = (directory / entry["path"]).resolve()
-            if not path.is_relative_to(directory.resolve()) or not path.name.endswith(".jsonl.gz"):
+            if (not path.is_relative_to(directory.resolve()) or not path.name.endswith(".jsonl.gz")
+                    or path in seen):
                 raise ValueError("Invalid incremental history partition")
+            seen.add(path)
+            if (any(type(entry[k]) is not int or entry[k] < 1 for k in ("events", "jsonl_bytes", "gzip_bytes"))
+                    or path.stat().st_size != entry["gzip_bytes"] or entry["events"] > entry["jsonl_bytes"]):
+                raise ValueError("Incorrect history partition size")
+            remaining = entry["jsonl_bytes"]
+            digest = sha256_digest()
             with gzip.open(path, "rb") as stream:
                 for _ in range(entry["events"]):
-                    yield strict_json(stream.readline(1_000_001))
-                if stream.read(1):
-                    raise ValueError("History partition exceeded claimed event count")
+                    line = stream.readline(min(1_000_001, remaining + 1))
+                    if not line.endswith(b"\n") or len(line) > min(1_000_000, remaining):
+                        raise ValueError("Invalid history record length")
+                    remaining -= len(line)
+                    digest.update(line)
+                    yield strict_json(line)
+                if remaining or stream.read(1):
+                    raise ValueError("History partition differs from its declared size or count")
+            if "jsonl_sha256" in entry and entry["jsonl_sha256"] != digest.hexdigest():
+                raise ValueError("History partition checksum mismatch")
 
 
 def pages_record(row, scope):

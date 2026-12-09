@@ -17,6 +17,7 @@ def main():
     assemble.add_argument("--audit", type=Path, required=True)
     assemble.add_argument("--regions", type=Path, required=True)
     assemble.add_argument("--pages", type=Path)
+    assemble.add_argument("--store-directory", type=Path, help="Optional dated national directory for matching city codes")
     assemble.add_argument("--incremental", type=Path)
     assemble.add_argument("--history", type=Path)
     assemble.add_argument("--as-of", required=True)
@@ -28,7 +29,8 @@ def main():
     query.add_argument("request", type=Path)
     args = parser.parse_args()
     if args.command == "build":
-        sources = Sources(args.audit, pages=args.pages, incremental=args.incremental, history=args.history)
+        sources = Sources(args.audit, pages=args.pages, incremental=args.incremental, history=args.history,
+                          store_directory=args.store_directory)
         result = build(sources, load(args.regions), args.output, as_of=args.as_of)
     else:
         reader = (DirectoryReader(args.directory) if args.directory is not None

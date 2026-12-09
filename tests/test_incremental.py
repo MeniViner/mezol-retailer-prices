@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 import sqlite3
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 import httpx
@@ -242,6 +243,20 @@ class IncrementalTest(unittest.TestCase):
             self.assertEqual(data, (right / b[0]["path"]).read_bytes())
             self.assertEqual(json.loads(gzip.decompress(data))["after"]["price_cents"], 900)
             self.assertFalse(export_partitions(self.engine.db, empty, since="2026-12-08"))
+
+    def test_history_manifest_failure_leaves_the_destination_available_for_retry(self):
+        self.ingest("PriceFull", 4, item())
+        self.ingest("Price", 8, item("9", hour=7))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "history"
+            with patch.object(Path, "write_text", side_effect=OSError("interrupted")):
+                with self.assertRaisesRegex(OSError, "interrupted"):
+                    export_partitions(self.engine.db, target)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+            partitions = export_partitions(self.engine.db, target)
+            self.assertEqual(partitions[0]["events"], 1)
+            with self.assertRaises(FileExistsError):
+                export_partitions(self.engine.db, target)
 
     def test_conditional_transport_only_commits_applied_validators(self):
         name = file("Price", 8)
