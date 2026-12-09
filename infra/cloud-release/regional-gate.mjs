@@ -63,12 +63,23 @@ function parseManifest(body) {
 const validObject = (object, expected) => object?.customMetadata?.id === expected.sha256 &&
   object.size === expected.bytes && object.storageClass === 'Standard';
 
+function sameDescription(left, right) {
+  return ['sha256', 'bytes', 'resolved_stores', 'unresolved_stores', 'generated_at', 'price_baseline_at']
+    .every(field => left[field] === right[field]);
+}
+
 function archivePlan(entries, current, previous) {
-  const retained = [current, previous].flatMap(release => Object.values(release?.regions ?? {}));
+  const retained = [current, previous].flatMap(release => Object.entries(release?.regions ?? {}));
+  const digestOwners = new Map();
+  for (const [name, part] of [...retained, ...entries]) {
+    const prior = digestOwners.get(part.sha256);
+    if (prior && (name !== prior.name || !sameDescription(part, prior.part))) return null;
+    digestOwners.set(part.sha256, { name, part });
+  }
   const available = Array.from({ length: slots }, (_, index) => index)
-    .filter(index => !retained.some(archive => archive.slot === index));
+    .filter(index => !retained.some(([, archive]) => archive.slot === index));
   return Object.fromEntries(entries.map(([name, expected]) => {
-    const reusable = retained.find(item => item.sha256 === expected.sha256 && item.bytes === expected.bytes);
+    const reusable = retained.find(([scope, item]) => scope === name && item.sha256 === expected.sha256)?.[1];
     return [name, { ...expected, slot: reusable?.slot ?? available.shift(), verified: Boolean(reusable) }];
   }));
 }
@@ -126,10 +137,9 @@ async function stage(request, state, storage) {
     byte => byte.toString(16).padStart(2, '0')).join('');
   if (state.current?.id === id) return releaseResponse(200, JSON.stringify({ id, missing: [] }), json);
   if (state.pending?.id === id) return stageResult(state.pending);
-  const pending = {
-    id, raw: manifest.raw, base: etag(state.current),
-    regions: archivePlan(manifest.entries, state.current, state.previous),
-  };
+  const regions = archivePlan(manifest.entries, state.current, state.previous);
+  if (!regions) return releaseResponse(422);
+  const pending = { id, raw: manifest.raw, base: etag(state.current), regions };
   await storage.put(stateKey, { ...state, pending });
   return stageResult(pending);
 }

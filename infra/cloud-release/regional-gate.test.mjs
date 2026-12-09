@@ -136,3 +136,19 @@ test('caps storage request rates and rejects extra or malformed regional descrip
   assert.equal(regionalRoute('GET', '/v2/status').reader, undefined);
   assert.equal(regionalRoute('PUT', staged).publisher, true);
 });
+
+test('a retained checksum cannot be relabelled as a different region or fresher data', async () => {
+  const { request } = harness();
+  const release = manifest({ ashkelon: 'old' });
+  await begin(request, release, 'empty');
+  await upload(request, release, 'ashkelon');
+  await request('POST', '/v2/commit/' + release.id);
+  const moved = manifest({ ness: 'old' });
+  assert.equal((await request('PUT', '/v2/staging', {
+    body: moved.body, headers: { 'if-match': tag(release.id) },
+  })).status, 422);
+  assert.equal((await request('PUT', '/v2/staging', {
+    body: release.body.replace('06:00:00', '07:00:00'), headers: { 'if-match': tag(release.id) },
+  })).status, 422);
+  assert.equal((await request('GET', '/v2/manifest')).headers.get('etag'), tag(release.id));
+});
