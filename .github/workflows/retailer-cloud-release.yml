@@ -71,9 +71,17 @@ jobs:
         run: |
           export PYTHONPATH=.
           bundle="$(mktemp -d)"
+          existing=()
+          if python infra/cloud-release/copy_legacy_release.py "$bundle/ness-ziona.zip"; then
+            existing+=("$bundle/ness-ziona.zip")
+            origin=https://mezol-retailer-data.meniviner.workers.dev
+            status="$(curl --fail --silent --show-error --max-time 15 -H "Authorization: Bearer $MEZOL_RELEASE_PUBLISHER_KEY" "$origin/v2/status")"
+            if jq -e '.current == null' <<<"$status" >/dev/null; then
+              python infra/cloud-release/publish_regional.py "${existing[@]}"
+            fi
+          fi
           python infra/cloud-release/ashkelon.py "$bundle"
-          python infra/cloud-release/copy_legacy_release.py "$bundle/ness-ziona.zip"
-          python infra/cloud-release/publish_regional.py "$bundle/ashkelon.zip" "$bundle/ness-ziona.zip"
+          python infra/cloud-release/publish_regional.py "$bundle/ashkelon.zip" "${existing[@]}"
   rollback:
     if: github.event_name == 'workflow_dispatch' && (inputs.operation == 'rollback' || inputs.operation == 'regional-rollback')
     runs-on: ubuntu-latest
