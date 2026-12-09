@@ -8,6 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, build_opener
 
 from object_storage.backends import MAX_OBJECT
 from source_gate import bounded
@@ -46,20 +48,27 @@ def git(root, *args, result_codes=(0,)):
     return result
 
 
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def require_private(root):
     url = git(root, 'remote', 'get-url', '--push', 'origin').stdout.strip()
-    expected = 'https://github.com/' + PRIVATE_REPOSITORY
-    if url not in {expected, expected + '.git'}:
+    if url != 'git@github.com:' + PRIVATE_REPOSITORY + '.git':
         raise CheckpointError('Unexpected private state origin')
+    # The SSH key admits exactly this personal private repository. Independently
+    # refuse to use it whenever unauthenticated GitHub metadata becomes visible.
     try:
-        visibility = subprocess.run(
-            ['gh', 'api', f'repos/{PRIVATE_REPOSITORY}', '--jq', '.visibility'],
-            capture_output=True, text=True, timeout=15, check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+        with build_opener(NoRedirect()).open('https://api.github.com/repos/' + PRIVATE_REPOSITORY, timeout=10):
+            pass
+    except HTTPError as exc:
+        if exc.code == 404:
+            return
         raise CheckpointError('Private state visibility could not be verified') from exc
-    if visibility.returncode or visibility.stdout.strip() != 'private':
-        raise CheckpointError('Private state visibility could not be verified')
+    except OSError as exc:
+        raise CheckpointError('Private state visibility could not be verified') from exc
+    raise CheckpointError('State repository is publicly visible')
 
 
 def check_tree(root, limit=MAX_STATE):

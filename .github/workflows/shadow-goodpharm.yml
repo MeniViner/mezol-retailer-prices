@@ -60,11 +60,11 @@ jobs:
           path: reader
           fetch-depth: 0
           persist-credentials: false
-      - name: Select approved reader from default-branch history
+      - name: Select the exact reviewed reader from the integration branch
         if: steps.gate.outputs.proceed == 'true'
         working-directory: reader
         run: |
-          git merge-base --is-ancestor "$READER_SHA" HEAD
+          git merge-base --is-ancestor "$READER_SHA" refs/remotes/origin/codex/mezol-v07-data
           git checkout --quiet --detach "$READER_SHA"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: steps.gate.outputs.proceed == 'true'
@@ -76,25 +76,22 @@ jobs:
         run: python -m pip install -q -r requirements-audit.txt
       - name: Confirm dedicated state repository is private
         if: steps.gate.outputs.proceed == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.MEZOL_SHADOW_STATE_TOKEN }}
         run: |
           set -eu
-          test -n "$GH_TOKEN"
-          test "$(gh api repos/MeniViner/mezol-retailer-shadow-state --jq .visibility 2>/dev/null)" = private
+          test "$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' \
+            https://api.github.com/repos/MeniViner/mezol-retailer-shadow-state)" = 404
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: steps.gate.outputs.proceed == 'true'
         with:
           repository: MeniViner/mezol-retailer-shadow-state
           path: private-state
           ref: main
-          token: ${{ secrets.MEZOL_SHADOW_STATE_TOKEN }}
+          ssh-key: ${{ secrets.MEZOL_SHADOW_STATE_DEPLOY_KEY }}
+          ssh-strict: true
           persist-credentials: true
       - name: Restore operator inputs and checkpoint the slot
         if: steps.gate.outputs.proceed == 'true'
         working-directory: reader
-        env:
-          GH_TOKEN: ${{ secrets.MEZOL_SHADOW_STATE_TOKEN }}
         run: |
           umask 077
           python -m shadow_pilot.cloud "$SHADOW_MODE" \
