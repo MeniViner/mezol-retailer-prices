@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meniviner.github.io/mezol-retailer-prices/schemas/v1/coverage.schema.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "configured_sources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discovered_sources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "published_entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unique_published_keys": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records_claimed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exact_directory_matches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_alias_candidates": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_without_exact_price": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "published_without_directory": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "official_store_keys": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "identity_collisions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "physical_store_denominator": {
+          "type": "null"
+        },
+        "official_retailer_denominator": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "directory_verified_aliases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_covered_with_verified_aliases": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "configured_sources",
+        "discovered_sources",
+        "published_entries",
+        "unique_published_keys",
+        "records_claimed",
+        "directory_entries",
+        "exact_directory_matches",
+        "directory_alias_candidates",
+        "directory_without_exact_price",
+        "published_without_directory",
+        "official_store_keys",
+        "identity_collisions",
+        "physical_store_denominator",
+        "official_retailer_denominator",
+        "directory_verified_aliases",
+        "directory_covered_with_verified_aliases"
+      ],
+      "additionalProperties": false
+    },
+    "denominator_policy": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "index_status": {
+            "enum": [
+              "available",
+              "unavailable",
+              "invalid",
+              "missing"
+            ]
+          },
+          "published_entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "records_claimed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "directory_entries": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "exact_directory_matches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "freshness": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "provenance": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "official_stores": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "available",
+                  "unavailable",
+                  "unsupported",
+                  "not_observed"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "entries": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "source_sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "observed_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_timestamp": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "gln": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requests": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "http_status": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "error",
+              "entries",
+              "source_sha256"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "configured",
+          "index_status",
+          "published_entries",
+          "records_claimed",
+          "directory_entries",
+          "exact_directory_matches",
+          "freshness",
+          "provenance",
+          "official_stores"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "directory_without_exact_price": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "published_without_directory": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "directory_alias_candidates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "official_without_exact_price": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "published_without_official_match": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "official_roster": {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": "1.0.0"
+        },
+        "source_url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "effective_date": {
+          "type": "string"
+        },
+        "observed_on": {
+          "type": "string"
+        },
+        "retrieval": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "mapping_policy": {
+          "type": "string"
+        },
+        "retailers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "roster_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "source_candidates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "mapping_status": {
+                "enum": [
+                  "candidate",
+                  "unmapped"
+                ]
+              },
+              "configured_candidates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "published_candidates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "roster_id",
+              "name",
+              "source_candidates",
+              "mapping_status",
+              "configured_candidates",
+              "published_candidates"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "retailers"
+      ],
+      "additionalProperties": false
+    },
+    "sources_without_roster_candidate": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable",
+              "invalid",
+              "missing"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          },
+          "http_status": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "directory_verified_aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "directory_without_exact_or_verified_alias": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "metadata_missing_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "classification_hint_counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "summary",
+    "denominator_policy",
+    "sources",
+    "directory_without_exact_price",
+    "published_without_directory",
+    "directory_alias_candidates",
+    "official_without_exact_price",
+    "published_without_official_match",
+    "official_roster",
+    "sources_without_roster_candidate",
+    "inputs",
+    "directory_verified_aliases",
+    "directory_without_exact_or_verified_alias",
+    "metadata_missing_counts",
+    "classification_hint_counts"
+  ],
+  "additionalProperties": false
+}

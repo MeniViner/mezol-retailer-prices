@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://meniviner.github.io/mezol-retailer-prices/schemas/v1/run-report.schema.json",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "enum": [
+        "healthy",
+        "degraded",
+        "failed"
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "configured_sources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discovered_sources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "published_entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unique_published_keys": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records_claimed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "exact_directory_matches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_alias_candidates": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_without_exact_price": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "published_without_directory": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "official_store_keys": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "identity_collisions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "physical_store_denominator": {
+          "type": "null"
+        },
+        "official_retailer_denominator": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "directory_verified_aliases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "directory_covered_with_verified_aliases": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "configured_sources",
+        "discovered_sources",
+        "published_entries",
+        "unique_published_keys",
+        "records_claimed",
+        "directory_entries",
+        "exact_directory_matches",
+        "directory_alias_candidates",
+        "directory_without_exact_price",
+        "published_without_directory",
+        "official_store_keys",
+        "identity_collisions",
+        "physical_store_denominator",
+        "official_retailer_denominator",
+        "directory_verified_aliases",
+        "directory_covered_with_verified_aliases"
+      ],
+      "additionalProperties": false
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "code"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable",
+              "invalid",
+              "missing"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          },
+          "http_status": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "observations_supplied": {
+      "type": "boolean"
+    },
+    "verification": {
+      "type": "object",
+      "properties": {
+        "shards_checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "compressed_bytes_read": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "records_verified": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "results": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "availability": {
+                "enum": [
+                  "verified",
+                  "invalid",
+                  "missing",
+                  "unavailable"
+                ]
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "records": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "enum": [
+                  "reused_verified_digest"
+                ]
+              }
+            },
+            "required": [
+              "availability",
+              "bytes",
+              "records",
+              "error"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "shards_checked",
+        "compressed_bytes_read",
+        "records_verified"
+      ],
+      "additionalProperties": false
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "properties": {
+        "elapsed_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "verification_mode": {
+          "enum": [
+            "none",
+            "local",
+            "remote",
+            "replay"
+          ]
+        },
+        "reused_verified_shards": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verification_elapsed_seconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "elapsed_seconds",
+        "verification_mode"
+      ],
+      "additionalProperties": false
+    },
+    "source_observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "enum": [
+              "retailer",
+              "archive",
+              "over",
+              "priceil"
+            ]
+          },
+          "stage": {
+            "enum": [
+              "listing",
+              "download",
+              "decompression",
+              "parse",
+              "identity",
+              "publication"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "success",
+              "partial",
+              "failure",
+              "unsupported"
+            ]
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "request_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bytes_received": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "source_id",
+          "observed_at",
+          "provider",
+          "stage",
+          "outcome",
+          "error_code",
+          "run_id",
+          "request_count",
+          "bytes_received"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "generated_at",
+    "status",
+    "summary",
+    "errors",
+    "inputs",
+    "observations_supplied",
+    "verification",
+    "limitations",
+    "source_observations"
+  ],
+  "additionalProperties": false
+}
