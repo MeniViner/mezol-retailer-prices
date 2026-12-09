@@ -26,7 +26,9 @@ export default {
     const method = request.method + ' ' + path;
     const read = method === 'GET /v1/release';
     if (!read && !['PUT /v1/release', 'POST /v1/rollback', 'GET /v1/status'].includes(method)) return response(404);
-    if (!authenticated(request, read ? env.RELEASE_READER_KEY : env.RELEASE_PUBLISHER_KEY)) return response(403);
+    const allowed = authenticated(request, env.RELEASE_PUBLISHER_KEY) ||
+      (read && authenticated(request, env.RELEASE_READER_KEY));
+    if (!allowed) return response(403);
     if (env.RELEASE_GATE !== 'open') return response(503);
     return env.GATE.getByName('retailer-serving-v1').fetch(request);
   },

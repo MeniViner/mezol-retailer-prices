@@ -5,7 +5,7 @@ on:
       operation:
         description: Publish a validated release or switch to the retained previous release
         type: choice
-        options: [publish, rollback]
+        options: [publish, rollback, regional-publish, regional-rollback]
         default: publish
       expected_current:
         description: Full active release ID required for rollback
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
-    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true' && inputs.operation != 'rollback'
+    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.operation == 'publish')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: mezol-cloud-release
@@ -46,8 +46,36 @@ jobs:
           bundle="$(mktemp -d)"
           python infra/cloud-release/collect.py "$bundle" > "$bundle/result.json"
           python infra/cloud-release/publish.py "$bundle" "$bundle/result.json"
+  collect-regional:
+    if: vars.MEZOL_REGIONAL_RELEASE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.operation == 'regional-publish')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: mezol-cloud-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ vars.MEZOL_REGIONAL_RELEASE_READER_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: {python-version: '3.12'}
+      - name: Verify the regional reader and install dependencies
+        env:
+          READER_SHA: ${{ vars.MEZOL_REGIONAL_RELEASE_READER_SHA }}
+        run: |
+          [[ "$READER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$READER_SHA"
+          python -m pip install -r requirements-audit.txt
+      - name: Validate and publish real regional partitions
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          export PYTHONPATH=.
+          bundle="$(mktemp -d)"
+          python infra/cloud-release/ashkelon.py "$bundle"
+          python infra/cloud-release/copy_legacy_release.py "$bundle/ness-ziona.zip"
+          python infra/cloud-release/publish_regional.py "$bundle/ashkelon.zip" "$bundle/ness-ziona.zip"
   rollback:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback'
+    if: github.event_name == 'workflow_dispatch' && (inputs.operation == 'rollback' || inputs.operation == 'regional-rollback')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: mezol-cloud-release
@@ -55,6 +83,7 @@ jobs:
       - name: Verify and swap the previous retailer release
         env:
           EXPECTED_CURRENT: ${{ inputs.expected_current }}
+          RELEASE_PROTOCOL: ${{ inputs.operation == 'regional-rollback' && 'v2' || 'v1' }}
           MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
         run: |
           set -euo pipefail
@@ -62,11 +91,11 @@ jobs:
           [[ "$MEZOL_RELEASE_PUBLISHER_KEY" =~ ^[0-9a-f]{64}$ ]]
           origin=https://mezol-retailer-data.meniviner.workers.dev
           auth="Authorization: Bearer $MEZOL_RELEASE_PUBLISHER_KEY"
-          before="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/v1/status")"
-          previous="$(jq -er --arg active "$EXPECTED_CURRENT" 'select(.current.id == $active) | .previous.id | select(test("^[a-f0-9]{64}$"))' <<<"$before")"
+          before="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/$RELEASE_PROTOCOL/status")"
+          previous="$(jq -er --arg active "$EXPECTED_CURRENT" 'def id: if type=="object" then .id else . end; select((.current|id) == $active) | .previous | id | select(test("^[a-f0-9]{64}$"))' <<<"$before")"
           curl --fail --silent --show-error --max-time 15 -X POST -H "$auth" \
-            -H "If-Match: \"$EXPECTED_CURRENT\"" "$origin/v1/rollback"
-          after="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/v1/status")"
+            -H "If-Match: \"$EXPECTED_CURRENT\"" "$origin/$RELEASE_PROTOCOL/rollback"
+          after="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/$RELEASE_PROTOCOL/status")"
           jq -e --arg active "$previous" --arg previous "$EXPECTED_CURRENT" \
-            '.current.id == $active and .previous.id == $previous' <<<"$after" >/dev/null
+            'def id: if type=="object" then .id else . end; (.current|id) == $active and (.previous|id) == $previous' <<<"$after" >/dev/null
           echo "Confirmed active retailer release $previous"
