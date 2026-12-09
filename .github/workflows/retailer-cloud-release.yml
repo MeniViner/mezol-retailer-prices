@@ -5,7 +5,7 @@ on:
       operation:
         description: Publish a validated release or switch to the retained previous release
         type: choice
-        options: [publish, rollback, regional-publish, regional-rollback]
+        options: [publish, rollback, regional-publish, regional-rollback, carrefour-transport]
         default: publish
       expected_current:
         description: Full active release ID required for rollback
@@ -19,6 +19,21 @@ concurrency:
   group: mezol-retailer-api-release-v1
   cancel-in-progress: false
 jobs:
+  carrefour-transport:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'carrefour-transport'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Compare DNS, TCP, certificate and HTTP on the public endpoints
+        run: |
+          set -euo pipefail
+          for host in prices.carrefour.co.il shilut.carrefour.co.il prices.shufersal.co.il; do
+            echo "Official endpoint $host"
+            getent ahosts "$host" || true
+            curl --silent --show-error --output /dev/null --connect-timeout 5 --max-time 9 --max-filesize 6000000 \
+              --write-out 'http=%{http_code} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} total=%{time_total} cert=%{ssl_verify_result}\n' \
+              "https://$host/" || echo "curl_exit=$?"
+          done
   collect:
     if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.operation == 'publish')
     runs-on: ubuntu-latest
