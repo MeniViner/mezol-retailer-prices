@@ -1,23 +1,22 @@
-"""Collect or reuse a bounded direct retailer capture and build one Ashkelon partition."""
+"""Build an independently refreshed Ashkelon retailer partition from direct feeds."""
 import argparse
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import itertools
-import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from time import monotonic
 from urllib.parse import urlsplit
-from zipfile import ZIP_STORED, ZipFile, ZipInfo
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 from israeli_prices import FileType, StoresFile, get_adapter, parse
 from lxml import html
 
 from audit import VERSION, audit, strict_json
 from audit_identity import metadata_text
-from collector_http import Budget, SafeClient, public_url
+from collector_http import Budget, SafeClient, SourceError, public_url
 from collector_payload import unpack
 from incremental.engine import Engine
 from incremental.feed import parse_feed
@@ -25,7 +24,7 @@ from incremental.history import export_partitions
 from incremental.model import FILE, Source, compact
 from retailer_sources import AdapterClient, CHAINS
 from serving.build import build
-from serving.model import base_quantity, identity_text, number
+from serving.model import barcode, base_quantity, identity_text, number
 from serving.sources import Sources
 
 REGION = 'ashkelon'
@@ -34,12 +33,24 @@ BRANCHES = {
     'carrefour:carrefour': (('1', '4'),),
     'bina:shuk-hayir': (('0', '5'),),
 }
+PARTITIONS = {
+    **BRANCHES,
+    'carrefour:carrefour': (('1', '4'), ('1', '65')),
+    'cerberus:ramilevi': (('1', '56'),),
+    'cerberus:osherad': (('1', '22'),),
+}
 MAX_ARCHIVE = 24_000_000
 MAX_INPUT = 6_000_000
 MAX_CAPTURE = 32_000_000
 MAX_FILES = 36
 PRICE_AGE = timedelta(hours=48)
 FEED_NAME = re.compile(r'[A-Za-z0-9_.-]{1,100}\Z')
+DIGEST = re.compile(r'[a-f0-9]{64}\Z')
+MAX_DETAILS = 65_536
+MAX_WITNESS_BYTES = 32_000
+WITNESS_PRODUCT_FIELDS = ('gtin', 'weighted', 'quantity', 'quantity_unit', 'name', 'manufacturer',
+                          'quantity_in_package', 'quantity_in_package_raw')
+WITNESS_PROVENANCE = ('filename', 'sha256', 'url', 'observed_at', 'published_at')
 KINDS = (FileType.PRICE_FULL, FileType.PROMO_FULL)
 
 
@@ -63,6 +74,16 @@ def direct_hosts(source):
     return {host, *extra.get(source, ())}
 
 
+def partition_key(source):
+    return f"{REGION}--{CHAINS[source]['expected_gln']}"
+
+
+def is_direct_url(url, source, name):
+    parsed = urlsplit(url)
+    return (parsed.scheme == 'https' and parsed.hostname in direct_hosts(source)
+            and parsed.path.rsplit('/', 1)[-1] == name and public_url(url) == url)
+
+
 def shufersal_listing(client, base, number, category):
     page = client.get(base.rstrip('/') + '/FileObject/UpdateCategory',
                       params={'catID': category, 'storeId': number, 'page': 1}).raise_for_status()
@@ -72,7 +93,7 @@ def shufersal_listing(client, base, number, category):
             yield url.path.rsplit('/', 1)[-1], href
 
 
-def choices(source, client):
+def choices(source, client, branches):
     config = CHAINS[source]
     adapter = get_adapter(config['adapter'], client=AdapterClient(client))
     carrefour = (list(itertools.islice(adapter.iter_files(), 2_500))
@@ -88,7 +109,7 @@ def choices(source, client):
         raise ValueError(f'No direct physical registry for {source}')
     yield (*max(store_files), 'stores')
 
-    for sub, number in BRANCHES[source]:
+    for sub, number in branches:
         for kind in KINDS:
             if source == 'shufersal:shufersal':
                 category = 2 if kind == FileType.PRICE_FULL else 4
@@ -109,15 +130,15 @@ def choices(source, client):
                 yield name, candidates[name], 'feed'
 
 
-def live_capture(folder):
+def live_capture(folder, branches=BRANCHES):
     """Keep only targeted full files and at most two same-store price observations."""
     files = []
     shared = Budget(requests=70, per_domain=30, bytes_limit=MAX_CAPTURE,
                     deadline=monotonic() + 170)
     folder.mkdir()
-    for source in BRANCHES:
+    for source, stores in branches.items():
         client = SafeClient(direct_hosts(source), shared, timeout=12, max_bytes=MAX_INPUT)
-        for filename, url, kind in choices(source, client):
+        for filename, url, kind in choices(source, client, stores):
             if not FEED_NAME.fullmatch(filename):
                 raise ValueError('Unexpected official filename')
             body = client.get(url).raise_for_status().content
@@ -131,18 +152,25 @@ def live_capture(folder):
     return manifest
 
 
-def captured(path):
-    manifest = strict_json(path.read_bytes())
+def captured(path, branches, *, price_only=False):
+    with path.open('rb') as stream:
+        content = stream.read(65_537)
+    if len(content) > 65_536:
+        raise ValueError('Capture manifest exceeds its byte limit')
+    manifest = strict_json(content)
     files = manifest.get('files')
     if manifest.get('schema') != 1 or not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
         raise ValueError('Expected a bounded direct retailer capture')
     total = 0
     seen = set()
     for row in files:
+        if not isinstance(row, dict) or row.get('source_id') not in branches:
+            continue
         source, name, url = row['source_id'], row['filename'], row['url']
-        if (source not in BRANCHES or not FEED_NAME.fullmatch(name) or name in seen
-                or row['kind'] not in {'stores', 'feed'} or public_url(url) != url
-                or urlsplit(url).scheme != 'https' or urlsplit(url).hostname not in direct_hosts(source)):
+        if price_only and row['kind'] == 'feed' and not name.lower().startswith('pricefull'):
+            continue
+        if (not FEED_NAME.fullmatch(name) or name in seen or row['kind'] not in {'stores', 'feed'}
+                or not is_direct_url(url, source, name)):
             raise ValueError('Invalid direct capture reference')
         seen.add(name)
         file = path.parent / name
@@ -157,11 +185,15 @@ def captured(path):
         yield row, data
 
 
-def retailer_evidence(capture, clock):
+def retailer_evidence(capture, clock, branches=BRANCHES, *, skip_other_branches=False, price_only=False):
     registries, feeds, evidence = {}, [], []
-    for row, data in captured(capture):
+    for row, data in captured(capture, branches, price_only=price_only):
         source = row['source_id']
         gln = CHAINS[source]['expected_gln']
+        file_scope = filename_scope(row['filename'])
+        if (skip_other_branches and row['kind'] == 'feed' and file_scope and file_scope[0] == gln
+                and file_scope[1:] not in branches[source]):
+            continue
         observed = datetime.fromisoformat(row['observed_at'])
         if not observed.tzinfo or observed > clock or observed < clock - PRICE_AGE:
             raise ValueError('Direct capture is outside the publication window')
@@ -178,7 +210,7 @@ def retailer_evidence(capture, clock):
         else:
             batch = parse_feed(Source(source, gln, 'retailer', row['filename'], row['observed_at'], row['url']), data)
             if (not batch.full or batch.family not in {'price', 'promo'}
-                    or tuple(batch.scope[2:]) not in BRANCHES[source] or not batch.rows):
+                    or tuple(batch.scope[2:]) not in branches[source] or not batch.rows):
                 raise ValueError('Feed differs from the admitted source, branch or family')
             feeds.append(batch)
         evidence.append({**row, 'bytes': len(data)})
@@ -204,7 +236,96 @@ def package_witnesses(records):
     return witnesses
 
 
-def enrich(record, witnesses):
+def in_window(stamp, clock):
+    observed = datetime.fromisoformat(stamp)
+    return bool(observed.tzinfo and timedelta() <= clock - observed <= PRICE_AGE)
+
+
+def capture_witnesses(capture, selected, clock):
+    if capture is None:
+        return
+    for source, stores in PARTITIONS.items():
+        if source == selected:
+            continue
+        try:
+            registries, feeds, _ = retailer_evidence(capture, clock, {source: stores}, price_only=True)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # Bad optional evidence cannot suppress a verified source partition.
+        physical = {(str(int(row['sub_chain_id'])), str(int(row['store_id'])))
+                    for row in registries.get(source, {}).get('stores', []) if metadata_text(row['address'])}
+        recent = {batch.scope: batch for batch in feeds if batch.scope[2:] in physical
+                  and in_window(batch.published_at, clock)}
+        for scope, batch in recent.items():
+            provenance = {'filename': batch.source.filename, 'sha256': batch.sha256, 'url': batch.source.url,
+                          'published_at': batch.published_at, 'observed_at': batch.source.observed_at}
+            for row in batch.rows.values():
+                if row.value is not None:
+                    yield {'scope': list(scope), 'provenance': provenance, 'value': row.value}
+
+
+def validated_witness(record, selected, clock):
+    scope = record['scope']
+    [source, gln, sub, store] = scope
+    provenance = record['provenance']
+    name, link = provenance['filename'], provenance['url']
+    product = record['value']['product']
+    pin, observed = provenance['published_at'], provenance['observed_at']
+    if (source == selected or source not in PARTITIONS or (sub, store) not in PARTITIONS[source]
+            or gln != CHAINS[source]['expected_gln'] or filename_scope(name) != (gln, sub, store)
+            or not name.lower().startswith('pricefull') or not is_direct_url(link, source, name)
+            or not DIGEST.fullmatch(provenance['sha256']) or not in_window(pin, clock)
+            or not in_window(observed, clock) or datetime.fromisoformat(pin) > datetime.fromisoformat(observed)
+            or not product['gtin'] or barcode(product['gtin']) != product['gtin']
+            or not package_fingerprint(product)):
+        return False
+    count = number(product['quantity_in_package'])
+    return count is not None and count % 1 == 0 and product['quantity_in_package_raw'] is None
+
+
+def prior_witnesses(prior, source, clock):
+    if prior is None:
+        return
+    path, digest = Path(prior[0]), prior[1]
+    try:
+        if (not DIGEST.fullmatch(digest) or not path.is_file() or path.is_symlink()
+                or not 0 < path.stat().st_size <= MAX_ARCHIVE):
+            return
+        with path.open('rb') as stream:
+            if file_digest(stream, 'sha256').hexdigest() != digest:
+                return
+            stream.seek(0)
+            with ZipFile(stream) as archive:
+                meta = archive.getinfo('retailer-release.json')
+                if meta.file_size > MAX_DETAILS or meta.compress_type != ZIP_STORED:
+                    return
+                details = strict_json(archive.read(meta))
+        if (details['region'] != REGION or details['kind'] != 'retailer_snapshot'
+                or details['partition'] != partition_key(source)):
+            return
+        for record in details.get('package_witness_evidence', []):
+            try:
+                valid = validated_witness(record, source, clock)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                continue
+            if valid:
+                yield record
+    except (OSError, BadZipFile, ValueError, TypeError, KeyError):
+        return
+
+
+def retain_witness(record, retained):
+    proof = {
+        'scope': record['scope'],
+        'provenance': {field: record['provenance'][field] for field in WITNESS_PROVENANCE},
+        'value': {'product': {field: record['value']['product'][field] for field in WITNESS_PRODUCT_FIELDS}},
+    }
+    raw = compact(proof)
+    size = len(raw.encode()) + 1
+    if raw not in retained and sum(retained.values()) + size <= MAX_WITNESS_BYTES:
+        retained[raw] = size
+
+
+def enrich(record, witnesses, *, retained=None):
     product = record['value']['product']
     raw = product.get('quantity_in_package_raw')
     if product['quantity_in_package'] is not None or (raw is not None and metadata_text(raw)):
@@ -222,14 +343,19 @@ def enrich(record, witnesses):
         'sha256': other['provenance']['sha256'], 'url': other['provenance']['url'],
         'original_retailer_package_count': raw,
     }
+    evidence.update({field: other['provenance'][field] for field in ('observed_at', 'published_at')
+                     if field in other['provenance']})
+    if retained is not None:
+        retain_witness(other, retained)
     logical_product = dict(product, quantity_in_package=other['value']['product']['quantity_in_package'],
                            quantity_in_package_raw=None)
     return {**record, 'value': {**record['value'], 'product': logical_product},
             'provenance': dict(record['provenance'], package_evidence=evidence)}
 
 
-def assemble(capture, destination, clock):
-    registries, feeds, evidence = retailer_evidence(capture, clock)
+def assemble(capture, destination, clock, *, source=None, witness_capture=None, prior=None):
+    branches = {source: PARTITIONS[source]} if source else BRANCHES
+    registries, feeds, evidence = retailer_evidence(capture, clock, branches, skip_other_branches=source is None)
     directory = {'day': clock.date().isoformat(), 'stores': {}}
     published, verification, observations, price_baselines = {}, {}, [], {}
     verified_sizes = {row["sha256"]: row["bytes"] for row in evidence}
@@ -246,8 +372,8 @@ def assemble(capture, destination, clock):
         key = scope_key(scope)
         if key not in directory['stores'] or not metadata_text(directory['stores'][key][2]):
             raise ValueError('No matching physical Stores record for a published candidate')
-        if clock - datetime.fromisoformat(batch.published_at) > PRICE_AGE:
-            raise ValueError('PriceFull source baseline is older than 48 hours')
+        if not in_window(batch.published_at, clock):
+            raise ValueError('PriceFull source baseline is outside the publication window')
         entry = dict(file=batch.source.filename, gln=batch.source.gln, stamp=batch.published_at,
                      checkedAt=batch.source.observed_at, count=len(batch.rows), sha256=batch.sha256,
                      source='retailer')
@@ -259,7 +385,7 @@ def assemble(capture, destination, clock):
             'observed_at': batch.source.observed_at, 'fetched_at': batch.source.observed_at,
             'sha256': batch.sha256, 'download_ok': True, 'parse_ok': True, 'identity_ok': True, 'retained': False,
         })
-    if set(published) != set(BRANCHES) or any(len(rows) != len(BRANCHES[source]) for source, rows in published.items()):
+    if set(published) != set(branches) or any(len(rows) != len(branches[key]) for key, rows in published.items()):
         raise ValueError('Missing an admitted Ashkelon grocery branch; leave the active release in place')
     documents = {'chains.json': {source: CHAINS[source] for source in published},
                  'official-stores.json': registries, 'national-directory.json': directory}
@@ -268,6 +394,7 @@ def assemble(capture, destination, clock):
     reports = audit(documents, [], clock, observations={'schema_version': VERSION, 'events': observations},
                     verification=verification)
     counted = defaultdict(int)
+    retained = {} if source else None
     with TemporaryDirectory(prefix='mezol-ashkelon-') as temp:
         work = Path(temp)
         for file in ('identity-registry.json', 'health.json'):
@@ -282,10 +409,11 @@ def assemble(capture, destination, clock):
                     engine.apply(batch)
             engine.expire(clock.isoformat())
             current = [record for scope in price_baselines for record in engine.current('price', scope)]
-            witnesses = package_witnesses(current)
+            witnesses = package_witnesses(itertools.chain(current, capture_witnesses(witness_capture, source, clock),
+                                                        prior_witnesses(prior, source, clock)))
             histories = export_partitions(engine.db, history_dir)
             for scope, baseline in price_baselines.items():
-                price = [enrich(record, witnesses) for record in engine.current('price', scope)]
+                price = [enrich(record, witnesses, retained=retained) for record in engine.current('price', scope)]
                 promotions = list(engine.current('promo', scope))
                 counted['price_records'] += len(price)
                 counted['promotion_records'] += len(promotions)
@@ -309,31 +437,59 @@ def assemble(capture, destination, clock):
             'promotion_baseline_at': min((b.published_at for b in feeds if b.family == 'promo'), default=None),
             'source_provenance': evidence,
         }
+        if source:
+            details['partition'] = partition_key(source)
+            details['package_witness_evidence'] = [strict_json(raw.encode()) for raw in sorted(retained)]
         pack(tree, destination, details)
     return details
 
 
 def pack(tree, destination, details):
-    with ZipFile(destination, 'x', compression=ZIP_STORED) as out:
-        out.writestr(ZipInfo('retailer-release.json'), compact(details))
-        for path in sorted(tree.rglob('*')):
-            if path.is_file():
-                out.writestr(ZipInfo(path.relative_to(tree).as_posix()), path.read_bytes())
-    if not 0 < destination.stat().st_size <= MAX_ARCHIVE:
-        destination.unlink()
-        raise ValueError('Regional ZIP exceeds the serving transport budget')
+    metadata = compact(details).encode()
+    if len(metadata) > MAX_DETAILS:
+        raise ValueError('Retailer release metadata exceeds its byte limit')
+    with TemporaryDirectory(prefix='.mezol-package-', dir=destination.parent) as temp:
+        staging = Path(temp) / 'release.zip'
+        with ZipFile(staging, 'x', compression=ZIP_STORED) as out:
+            out.writestr(ZipInfo('retailer-release.json'), metadata)
+            for path in sorted(tree.rglob('*')):
+                if path.is_file():
+                    out.writestr(ZipInfo(path.relative_to(tree).as_posix()), path.read_bytes())
+        if not 0 < staging.stat().st_size <= MAX_ARCHIVE:
+            raise ValueError('Regional ZIP exceeds the serving transport budget')
+        destination.hardlink_to(staging)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--source', choices=PARTITIONS, help='Refresh one retailer independently')
     parser.add_argument('--capture', type=Path, help='Reuse a digest-verified direct capture manifest')
+    parser.add_argument('--witness-capture', type=Path, help='Optional independently verified package evidence')
+    parser.add_argument('--prior-archive', nargs=2, metavar=('ARCHIVE', 'SHA256'),
+                        help='Reuse unexpired package evidence from this partition’s pinned prior archive')
     args = parser.parse_args()
+    if args.prior_archive and not args.source:
+        parser.error('--prior-archive requires --source')
     args.output.mkdir(parents=True, exist_ok=True)
-    capture = args.capture or live_capture(args.output / 'capture')
-    result = assemble(capture, args.output / 'ashkelon.zip', now())
-    print(compact(result))
+    name = partition_key(args.source) if args.source else REGION
+    branches = {args.source: PARTITIONS[args.source]} if args.source else BRANCHES
+    try:
+        capture_dir = f'{name}-capture' if args.source else 'capture'
+        capture = args.capture or live_capture(args.output / capture_dir, branches)
+        result = assemble(capture, args.output / f'{name}.zip', now(),
+                          source=args.source, witness_capture=args.witness_capture, prior=args.prior_archive)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        if args.source is None:
+            raise
+        failure = {'status': 'unavailable', 'source': args.source, 'partition': name, 'reason': type(exc).__name__}
+        if isinstance(exc, SourceError):
+            failure.update(reason=exc.code, http_status=exc.status)
+        print(compact(failure))
+        return 1
+    print(compact({'status': 'available', 'source': args.source, **result} if args.source else result))
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
