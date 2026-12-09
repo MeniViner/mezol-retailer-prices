@@ -1,0 +1,11 @@
+{
+  "backend": "s3",
+  "namespace": "city-market-shadow",
+  "bucket": "REPLACE_WITH_PRIVATE_SHADOW_BUCKET",
+  "endpoint": "https://ACCOUNT_ID.r2.cloudflarestorage.com",
+  "region": "auto",
+  "runtime_dir": "~/.cache/mezol-object-storage/city-market-r2",
+  "retention_days": 7,
+  "orphan_days": 2,
+  "limits": {"storage_bytes": 200000000, "class_a": 10000, "class_b": 50000, "serving_reads": 5000}
+}

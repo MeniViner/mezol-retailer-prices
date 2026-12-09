@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MeZol incremental v1 current records and history events",
+  "oneOf": [{"$ref": "#/$defs/current"}, {"$ref": "#/$defs/event"}],
+  "$defs": {
+    "product": {
+      "type": "object",
+      "required": ["retailer_item_code", "gtin", "item_type", "name", "manufacturer", "country", "description", "quantity", "quantity_unit", "unit_of_measure", "quantity_in_package", "quantity_in_package_raw", "weighted"],
+      "additionalProperties": false,
+      "properties": {
+        "retailer_item_code": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "gtin": {"type": ["string", "null"], "pattern": "^[0-9]{14}$"},
+        "item_type": {"type": ["string", "null"]},
+        "name": {"type": ["string", "null"]},
+        "manufacturer": {"type": ["string", "null"]},
+        "country": {"type": ["string", "null"]},
+        "description": {"type": ["string", "null"]},
+        "quantity": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "quantity_unit": {"type": ["string", "null"]},
+        "unit_of_measure": {"type": ["string", "null"]},
+        "quantity_in_package": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "quantity_in_package_raw": {"type": ["string", "null"]},
+        "weighted": {"type": ["boolean", "null"]}
+      }
+    },
+    "price": {
+      "type": "object",
+      "required": ["product", "currency", "price_cents", "unit_price_cents", "allows_discount"],
+      "additionalProperties": false,
+      "properties": {
+        "product": {"$ref": "#/$defs/product"},
+        "currency": {"const": "ILS"},
+        "price_cents": {"type": "integer", "minimum": 1},
+        "unit_price_cents": {"type": ["integer", "null"], "minimum": 0},
+        "allows_discount": {"type": ["boolean", "null"]}
+      }
+    },
+    "store": {
+      "type": "object",
+      "required": ["subchain_id", "store_id", "source_store_id", "source_subchain_id", "subchain_name", "chain_name", "name", "city", "address", "zip_code", "store_type", "check_digit"],
+      "additionalProperties": false,
+      "properties": {
+        "subchain_id": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "store_id": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "source_store_id": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "source_subchain_id": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "subchain_name": {"type": ["string", "null"]},
+        "chain_name": {"type": ["string", "null"]},
+        "name": {"type": ["string", "null"]},
+        "city": {"type": ["string", "null"]},
+        "address": {"type": ["string", "null"]},
+        "zip_code": {"type": ["string", "null"]},
+        "store_type": {"type": ["string", "null"]},
+        "check_digit": {"type": ["string", "null"]}
+      }
+    },
+    "sourceTerm": {
+      "type": "object",
+      "required": ["tag"],
+      "additionalProperties": false,
+      "properties": {
+        "tag": {"type": "string"},
+        "attributes": {"type": "object", "additionalProperties": {"type": "string"}},
+        "text": {"type": "string"},
+        "children": {"type": "array", "items": {"$ref": "#/$defs/sourceTerm"}},
+        "tail": {"type": "string"}
+      }
+    },
+    "promotionItem": {
+      "type": "object",
+      "required": ["retailer_item_code", "item_type", "weighted", "gift", "reward_type", "minimum_quantity", "maximum_quantity", "percentage", "offer_price_cents", "offer_unit_price_cents"],
+      "additionalProperties": false,
+      "properties": {
+        "retailer_item_code": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "item_type": {"type": ["string", "null"]},
+        "weighted": {"type": ["boolean", "null"]},
+        "gift": {"type": ["boolean", "null"]},
+        "reward_type": {"type": ["string", "null"]},
+        "minimum_quantity": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "maximum_quantity": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "percentage": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "offer_price_cents": {"type": ["integer", "null"], "minimum": 0},
+        "offer_unit_price_cents": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "promotionGroup": {
+      "type": "object",
+      "required": ["group_id", "minimum_basket_cents", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {"type": ["string", "null"]},
+        "minimum_basket_cents": {"type": ["integer", "null"], "minimum": 0},
+        "items": {"type": "array", "items": {"$ref": "#/$defs/promotionItem"}}
+      }
+    },
+    "promotionRule": {
+      "type": "object",
+      "required": ["operation", "retailer_item_code", "item_type", "quantity", "maximum_quantity", "percentage", "offer_price_cents", "minimum_basket_cents"],
+      "additionalProperties": false,
+      "properties": {
+        "operation": {"enum": ["fixed_total", "percentage"]},
+        "retailer_item_code": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "item_type": {"type": ["string", "null"]},
+        "quantity": {"type": "integer", "minimum": 1},
+        "maximum_quantity": {"type": "integer", "minimum": 1},
+        "percentage": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "offer_price_cents": {"type": ["integer", "null"], "minimum": 0},
+        "minimum_basket_cents": {"type": "integer", "minimum": 0}
+      }
+    },
+    "promo": {
+      "type": "object",
+      "required": ["promotion_id", "description", "starts_at", "ends_at", "club_id", "allow_multiple_discounts", "minimum_basket_cents", "minimum_items_offered", "groups", "rule", "unsupported_reasons", "source_terms"],
+      "additionalProperties": false,
+      "properties": {
+        "promotion_id": {"type": "string", "pattern": "^[0-9]{1,40}$"},
+        "description": {"type": ["string", "null"]},
+        "starts_at": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+        "ends_at": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+        "club_id": {"type": ["string", "null"]},
+        "allow_multiple_discounts": {"type": ["boolean", "null"]},
+        "minimum_basket_cents": {"type": ["integer", "null"], "minimum": 0},
+        "minimum_items_offered": {"type": ["string", "null"], "pattern": "^[0-9]+(\\.[0-9]+)?$"},
+        "groups": {"type": "array", "items": {"$ref": "#/$defs/promotionGroup"}},
+        "rule": {"anyOf": [{"$ref": "#/$defs/promotionRule"}, {"type": "null"}]},
+        "unsupported_reasons": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "source_terms": {"$ref": "#/$defs/sourceTerm"}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["provider", "filename", "kind", "url", "sha256", "published_at", "publication_precision", "observed_at"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string"},
+        "filename": {"type": "string"},
+        "kind": {"enum": ["Stores", "PriceFull", "Price", "PromoFull", "Promo"]},
+        "url": {"type": ["string", "null"]},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "published_at": {"type": "string", "format": "date-time"},
+        "publication_precision": {"enum": ["minute", "second", "stores-header"]},
+        "observed_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "current": {
+      "type": "object",
+      "required": ["version", "scope", "key", "effective_at", "observed_at", "source_timestamp", "source_timestamp_raw", "provenance", "family", "expired", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"const": 1},
+        "scope": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 4},
+        "key": {"type": "string"},
+        "effective_at": {"type": "string", "format": "date-time"},
+        "observed_at": {"type": "string", "format": "date-time"},
+        "source_timestamp": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+        "source_timestamp_raw": {"type": ["string", "null"]},
+        "provenance": {"$ref": "#/$defs/provenance"},
+        "family": {"enum": ["stores", "price", "promo"]},
+        "expired": {"type": "boolean"},
+        "value": {"type": "object"}
+      },
+      "allOf": [
+        {"if": {"properties": {"family": {"const": "stores"}}}, "then": {"properties": {"value": {"$ref": "#/$defs/store"}, "scope": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 3}}}},
+        {"if": {"properties": {"family": {"const": "price"}}}, "then": {"properties": {"value": {"$ref": "#/$defs/price"}, "scope": {"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4}}}},
+        {"if": {"properties": {"family": {"const": "promo"}}}, "then": {"properties": {"value": {"$ref": "#/$defs/promo"}, "scope": {"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4}}}}
+      ]
+    },
+    "event": {
+      "type": "object",
+      "required": ["version", "scope", "key", "effective_at", "observed_at", "source_timestamp", "source_timestamp_raw", "provenance", "id", "family", "operation", "reason", "before", "after"],
+      "additionalProperties": false,
+      "properties": {
+        "version": {"const": 1},
+        "scope": {"type": "array", "items": {"type": "string"}, "minItems": 3, "maxItems": 4},
+        "key": {"type": "string"},
+        "effective_at": {"type": "string", "format": "date-time"},
+        "observed_at": {"type": "string", "format": "date-time"},
+        "source_timestamp": {"anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}]},
+        "source_timestamp_raw": {"type": ["string", "null"]},
+        "provenance": {"$ref": "#/$defs/provenance"},
+        "id": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "family": {"enum": ["price", "promo"]},
+        "operation": {"enum": ["upsert", "remove", "expire"]},
+        "reason": {"enum": ["source_change", "snapshot_absence", "explicit_removal", "validity_end"]},
+        "before": {"type": ["object", "null"]},
+        "after": {"type": ["object", "null"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"family": {"const": "price"}}}, "then": {"properties": {"before": {"anyOf": [{"$ref": "#/$defs/price"}, {"type": "null"}]}, "after": {"anyOf": [{"$ref": "#/$defs/price"}, {"type": "null"}]}, "scope": {"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4}}}},
+        {"if": {"properties": {"family": {"const": "promo"}}}, "then": {"properties": {"before": {"anyOf": [{"$ref": "#/$defs/promo"}, {"type": "null"}]}, "after": {"anyOf": [{"$ref": "#/$defs/promo"}, {"type": "null"}]}, "scope": {"type": "array", "items": {"type": "string"}, "minItems": 4, "maxItems": 4}}}}
+      ]
+    }
+  }
+}

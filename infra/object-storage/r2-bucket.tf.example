@@ -1,0 +1,28 @@
+# Optional template for a separately approved private shadow bucket.
+terraform {
+  required_providers {
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 4.0"
+    }
+  }
+}
+
+variable "cloudflare_account_id" {
+  type = string
+}
+
+variable "shadow_bucket_name" {
+  type = string
+}
+
+resource "cloudflare_r2_bucket" "mezol_shadow" {
+  account_id = var.cloudflare_account_id
+  name       = var.shadow_bucket_name
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# Keep the default Standard class. No public domains or object expiry rules.

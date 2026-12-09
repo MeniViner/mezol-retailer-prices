@@ -1,98 +1,124 @@
 name: Full retailer price backup
 on:
-  schedule:
-    - cron: '46 9 * * *'
-      timezone: Asia/Jerusalem
-    - cron: '37 5 * * *'
-      timezone: Asia/Jerusalem
+  # Re-enable only after the shadow evaluation and release approval.
+  # schedule:
+  #   - cron: '46 9 * * *'
+  #     timezone: Asia/Jerusalem
+  #   - cron: '37 5 * * *'
+  #     timezone: Asia/Jerusalem
   workflow_dispatch:
     inputs:
+      mode:
+        description: Verify locally in Actions, collect a shadow candidate, or publish with approval
+        type: choice
+        options: [verify, shadow, publish]
+        default: verify
+      only:
+        description: Optional comma-separated configured chain keys (up to six)
+        type: string
+      slot:
+        description: Optional Israel-local slot (YYYYMMDDHH:MM) for watchdog recovery
+        type: string
       direct_only:
-        description: Fetch retailers without requesting the Over archive
+        description: Skip the Over archive during collection
         type: boolean
         default: false
+
 permissions: {}
 concurrency:
   group: retailer-publication
   cancel-in-progress: false
+
 jobs:
-  plan:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     permissions: {contents: read}
     outputs:
-      chains: ${{ steps.registry.outputs.chains }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: registry
-        run: echo "chains=$(jq -c 'keys' chains.json)" >> "$GITHUB_OUTPUT"
-  fetch:
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 85
-    permissions: {contents: read}
-    strategy:
-      fail-fast: false
-      max-parallel: 12
-      matrix:
-        chain: ${{ fromJSON(needs.plan.outputs.chains) }}
+      revision: ${{ steps.build.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: pip install --disable-pip-version-check -q -r requirements.txt
-      - name: Resolve chain folder
-        env: {CHAIN: "${{ matrix.chain }}"}
-        run: echo "FOLDER=${CHAIN/:/-}" >> "$GITHUB_ENV"
-      - uses: actions/cache@v4
+      - run: python -m pip install -q -r requirements-audit.txt pytest
+      - name: Install local S3 test dependencies
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
+        run: python -m pip install -q -r infra/object-storage/requirements-test.txt
+      - name: Test reliability and watchdog
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify'
+        run: |
+          python -m pytest -q
+          node --test watchdog/watchdog.test.mjs
+      - uses: actions/cache/restore@v4
+        if: inputs.mode != 'verify'
         with:
-          path: site
-          key: full-v1-${{ env.FOLDER }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: full-v1-${{ env.FOLDER }}-
-      - name: Download and verify full price files
+          path: .feed-cache
+          key: branch-shards-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: branch-shards-v2-
+      - name: Build and verify candidate
+        id: build
+        if: inputs.mode != 'verify'
         env:
-          CHAIN: ${{ matrix.chain }}
+          ONLY: ${{ inputs.only }}
+          SLOT: ${{ inputs.slot }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          RUN_MODE: ${{ inputs.mode }}
           DIRECT_ONLY: ${{ inputs.direct_only || github.event.schedule == '37 5 * * *' }}
         run: |
-          if [[ "$DIRECT_ONLY" == "true" ]]; then
-            python refresh.py "$CHAIN" --direct-only
-          else
-            python refresh.py "$CHAIN"
+          args=(--run-id "$GITHUB_RUN_ID" --cache .feed-cache --only "$ONLY" --slot "$SLOT")
+          case "$EVENT_SCHEDULE" in
+            '37 5 * * *') args+=(--schedule 05:37) ;;
+            '46 9 * * *') args+=(--schedule 09:46) ;;
+          esac
+          if [[ "$DIRECT_ONLY" == true || "$SLOT" == *05:37 ]]; then args+=(--direct-only); fi
+          if [[ "$RUN_MODE" == shadow ]]; then
+            jq -n --arg dir "$RUNNER_TEMP/mezol-shadow" '{runtime_dir:$dir, namespace:"retailers-shadow"}' > "$RUNNER_TEMP/mezol-local.json"
+            args+=(--shadow-config "$RUNNER_TEMP/mezol-local.json" --apply-local-shadow)
           fi
-      - uses: actions/upload-artifact@v4
+          python reliability.py "${args[@]}"
+          if [[ -f site/publication.json ]]; then
+            echo "revision=$(jq -r .revision site/publication.json)" >> "$GITHUB_OUTPUT"
+            rm -rf .feed-cache
+            mkdir .feed-cache
+            find site -mindepth 1 -maxdepth 1 -type d -exec cp -al {} .feed-cache/ \;
+          fi
+      - uses: actions/cache/save@v4
+        if: steps.build.outputs.revision != ''
         with:
-          name: retailer-${{ env.FOLDER }}
-          path: site
-          compression-level: 0
-          retention-days: 1
-  assemble:
-    needs: fetch
-    runs-on: ubuntu-latest
-    permissions: {contents: read}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {pattern: 'retailer-*', merge-multiple: true, path: site}
-      - run: python publish.py
+          path: .feed-cache
+          key: branch-shards-v2-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.mode != 'verify'
+        with:
+          name: national-operations-${{ github.run_attempt }}
+          path: operations.json
+          retention-days: 3
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
+        if: steps.build.outputs.revision != '' && (github.event_name == 'schedule' || inputs.mode == 'publish') && vars.MEZOL_PAGES_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         with: {path: site, retention-days: 1}
+
   publish:
-    needs: assemble
+    needs: build
+    if: needs.build.outputs.revision != '' && (github.event_name == 'schedule' || inputs.mode == 'publish') && vars.MEZOL_PAGES_ENABLED == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions: {pages: write, id-token: write}
     environment: {name: github-pages, url: "${{ steps.deploy.outputs.page_url }}"}
     steps:
       - uses: actions/deploy-pages@v4
         id: deploy
-  renew-schedule:
-    if: github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions: {actions: write}
-    steps:
-      - name: Keep the monthly schedule active
-        env: {GH_TOKEN: "${{ github.token }}"}
+      - name: Verify the public publication
+        env:
+          EXPECTED: ${{ needs.build.outputs.revision }}
         run: |
-          case "$(TZ=Asia/Jerusalem date +%d)" in
-            01|02) gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/retailers.yml/enable" ;;
-          esac
+          set -o pipefail
+          for try in {1..10}; do
+            if curl -fsS --max-time 15 "https://meniviner.github.io/mezol-retailer-prices/publication.json?run=$GITHUB_RUN_ID-$try" |
+                jq -e --arg rev "$EXPECTED" --arg run "$GITHUB_RUN_ID" '.revision == $rev and .run_id == $run' >/dev/null; then
+              exit 0
+            fi
+            sleep 6
+          done
+          exit 1

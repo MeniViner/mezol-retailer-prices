@@ -1,0 +1,1984 @@
+{
+  "client_date": "2026-12-08",
+  "timezone": "Asia/Jerusalem",
+  "input_heads": {
+    "national": "0734b42208706240c3385053206b1ecaa4df55da",
+    "ashkelon": "1ae7cf80f372236020e4937211985a4b7cdacd94",
+    "app": "b377d013d9fda02bcc5d4367179fdb82ef2decd8",
+    "app_baseline": "1f834c09dee83d58eef2e443a3250f3c6ebc8cee"
+  },
+  "tests": {
+    "national": 138,
+    "national_subtests": 13,
+    "ashkelon": 19,
+    "watchdog": 7,
+    "app": 73,
+    "optimizer_exhaustive_cases": 180,
+    "actionlint_both": true,
+    "contract": {
+      "lines": 20,
+      "cells": 80,
+      "listed": 52,
+      "missing": 28
+    },
+    "browser_regression_passed": true,
+    "account_sync": "local SDK transport double; real Firebase and multi-device browser login not tested"
+  },
+  "runtime": {
+    "python": "3.12.13",
+    "node": "v26.7.0",
+    "lxml": "6.1.0",
+    "browser": "Google Chrome via Playwright 1.56.1"
+  },
+  "api_load": {
+    "request_bytes": 1055,
+    "gzip_response_bytes": 1395,
+    "cold_ms": 80.301458,
+    "cold_query_storage_objects": 21,
+    "cold_query_storage_bytes": 136656,
+    "note": "Fresh child; query counters exclude D state and manifest opening. Invalid header cases before this did not start child.",
+    "warm_samples": 30,
+    "warm_median_ms": 6.804916,
+    "warm_p95_ms": 7.479084,
+    "burst": {
+      "requests": 64,
+      "accepted": 8,
+      "rejected_503": 56,
+      "max_ms": 57.484667,
+      "next_request": 200
+    }
+  },
+  "browser_bytes": {
+    "baseline_1f834c0": 7387624,
+    "integration_scenario": 6525673,
+    "v1_only": 4681,
+    "note": "Resource Timing data bodies; external requests blocked. Both still fetch 6.52MB of legacy data. Pilot includes directory, two searches and basket requests."
+  },
+  "optimizer_max_ui": {
+    "products": 50,
+    "stores": 12,
+    "groups": 298,
+    "ms": 7.155209
+  },
+  "dependencies": {
+    "tool": "pip-audit",
+    "after_fix": true,
+    "packages": [
+      {
+        "name": "israeli-prices",
+        "version": "0.3.1",
+        "vulnerabilities": []
+      },
+      {
+        "name": "lxml",
+        "version": "6.1.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "jsonschema",
+        "version": "4.25.1",
+        "vulnerabilities": []
+      },
+      {
+        "name": "boto3",
+        "version": "1.44.20",
+        "vulnerabilities": []
+      },
+      {
+        "name": "botocore",
+        "version": "1.44.20",
+        "vulnerabilities": []
+      },
+      {
+        "name": "jmespath",
+        "version": "1.1.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "python-dateutil",
+        "version": "2.9.0.post0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "s3transfer",
+        "version": "0.19.3",
+        "vulnerabilities": []
+      },
+      {
+        "name": "urllib3",
+        "version": "2.8.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "attrs",
+        "version": "26.1.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "httpx",
+        "version": "0.29.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "httpcore",
+        "version": "1.0.9",
+        "vulnerabilities": []
+      },
+      {
+        "name": "h11",
+        "version": "0.16.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "jsonschema-specifications",
+        "version": "2025.9.1",
+        "vulnerabilities": []
+      },
+      {
+        "name": "pydantic",
+        "version": "2.14.4",
+        "vulnerabilities": []
+      },
+      {
+        "name": "pydantic-core",
+        "version": "2.50.5",
+        "vulnerabilities": []
+      },
+      {
+        "name": "annotated-types",
+        "version": "0.8.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "referencing",
+        "version": "0.37.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "rpds-py",
+        "version": "2026.9.1",
+        "vulnerabilities": []
+      },
+      {
+        "name": "six",
+        "version": "1.17.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "typing-extensions",
+        "version": "4.16.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "typing-inspection",
+        "version": "0.4.5",
+        "vulnerabilities": []
+      },
+      {
+        "name": "anyio",
+        "version": "4.16.0",
+        "vulnerabilities": []
+      },
+      {
+        "name": "idna",
+        "version": "3.21",
+        "vulnerabilities": []
+      },
+      {
+        "name": "certifi",
+        "version": "2026.11.20",
+        "vulnerabilities": []
+      }
+    ],
+    "before_fix_unique_finding": "CVE-2026-41066 / GHSA-vfmq-68hx-4jfw in lxml 6.0.2; upgrade to 6.1.0"
+  },
+  "live-browser": {
+    "liveSourceToShoppingScreen": true,
+    "release": "86fd2b41ce77c1091966857c2f83200ac88bfc5910364d76b09199f1cdffe0f1",
+    "sourceKey": "bina:goodpharm|0|970",
+    "quantity": 2,
+    "cents": 2000,
+    "requests": 5,
+    "externalTraffic": "blocked",
+    "browserErrors": []
+  },
+  "worker-recovery": {
+    "worker_killed": true,
+    "server_survived": true,
+    "next_request_status": 200,
+    "recovered_ms": 85.12,
+    "release": "e277d796e4f7c443c4abeeb3a1b2bb0b8e12d5f8ae629b837649b122ba96096a"
+  },
+  "cost-scenarios": {
+    "basis": "new live Good Pharm branch 0/970; 20 products / one store, local D cold query",
+    "logical_release_bytes": 2446728,
+    "logical_objects": 758,
+    "physical_manifest_bytes": 104346,
+    "measured_cold_reads": 24,
+    "measured_cold_bytes": 139078,
+    "assumptions": {
+      "days": 30,
+      "retained_releases": 16,
+      "change_percent": 20,
+      "publications_per_day": 2,
+      "baskets_per_user_day": 1,
+      "account_free_quota_available": true
+    },
+    "measured_cloud_charge_usd": null,
+    "cloud_resources_created": 0,
+    "rows": [
+      {
+        "daily_users": 100,
+        "miss_percent": 100,
+        "assumption_days": 30,
+        "storage_peak_bytes": 17247179,
+        "class_a": 10143,
+        "class_b": 163140,
+        "operational_class_b": 91140,
+        "user_logical_reads": 72000,
+        "user_origin_class_b": 72000,
+        "standard_r2_only_usd": "0.000",
+        "within_application_class_b_limit": true,
+        "within_application_serving_read_limit": true
+      },
+      {
+        "daily_users": 100,
+        "miss_percent": 10,
+        "assumption_days": 30,
+        "storage_peak_bytes": 17247179,
+        "class_a": 10143,
+        "class_b": 98340,
+        "operational_class_b": 91140,
+        "user_logical_reads": 72000,
+        "user_origin_class_b": 7200,
+        "standard_r2_only_usd": "0.000",
+        "within_application_class_b_limit": true,
+        "within_application_serving_read_limit": true
+      },
+      {
+        "daily_users": 1000,
+        "miss_percent": 100,
+        "assumption_days": 30,
+        "storage_peak_bytes": 17247179,
+        "class_a": 10143,
+        "class_b": 811140,
+        "operational_class_b": 91140,
+        "user_logical_reads": 720000,
+        "user_origin_class_b": 720000,
+        "standard_r2_only_usd": "0.000",
+        "within_application_class_b_limit": true,
+        "within_application_serving_read_limit": true
+      },
+      {
+        "daily_users": 1000,
+        "miss_percent": 10,
+        "assumption_days": 30,
+        "storage_peak_bytes": 17247179,
+        "class_a": 10143,
+        "class_b": 163140,
+        "operational_class_b": 91140,
+        "user_logical_reads": 720000,
+        "user_origin_class_b": 72000,
+        "standard_r2_only_usd": "0.000",
+        "within_application_class_b_limit": true,
+        "within_application_serving_read_limit": true
+      },
+      {
+        "daily_users": 10000,
+        "miss_percent": 100,
+        "assumption_days": 30,
+        "storage_peak_bytes": 17247179,
+        "class_a": 10143,
+        "class_b": 7291140,
+        "operational_class_b": 91140,
+        "user_logical_reads": 7200000,
+        "user_origin_class_b": 7200000,
+        "standard_r2_only_usd": "0.000",
+        "within_application_class_b_limit": false,
+        "within_application_serving_read_limit": false
+      },
+      {
+        "daily_users": 10000,
+        "miss_percent": 10,
+        "assumption_days": 30,
+        "storage_peak_bytes": 17247179,
+        "class_a": 10143,
+        "class_b": 811140,
+        "operational_class_b": 91140,
+        "user_logical_reads": 7200000,
+        "user_origin_class_b": 720000,
+        "standard_r2_only_usd": "0.000",
+        "within_application_class_b_limit": true,
+        "within_application_serving_read_limit": true
+      }
+    ]
+  },
+  "live-chain": {
+    "observed_at": "2026-12-07T22:44:07.564477+00:00",
+    "chain": "bina:goodpharm",
+    "source_key": "bina:goodpharm|0|970",
+    "filename": "PriceFull7290058197699-000-970-20261207-040323.GZ",
+    "raw_sha256": "f78aabe1a213ae382457eb762866c1623db504af737612b2964081e28625ccbf",
+    "shard_sha256": "ec1fd687438a6c8b671d53e309e43fde8f798ee8306dd3c72028437461e993ac",
+    "rows": 3255,
+    "requests": 2,
+    "download_bytes": 497965,
+    "official_requests": 2,
+    "official_sha256": "7ed0de741ac94299650072123a33fee79c34b400acefc85eb63a131f464fd96e",
+    "official_observed_at": "2026-12-07T22:44:06+00:00",
+    "identity": {
+      "canonical_id": "mezol:store:v1:7290058197699:0:970",
+      "name": "ר\"ג - ביאליק 64",
+      "city": "8600",
+      "address": "ביאליק 64"
+    },
+    "health": {
+      "status": "fresh",
+      "source_timestamp": "2026-12-07T02:03:23+00:00",
+      "age_hours": 20.679,
+      "fetched_at": "2026-12-07T22:44:06+00:00",
+      "last_any_success_at": "2026-12-07T22:44:06+00:00",
+      "last_direct_success_at": "2026-12-07T22:44:06+00:00",
+      "retained": false,
+      "observation_errors": [],
+      "availability": "verified",
+      "provenance": "retailer",
+      "observed_at": "2026-12-07T22:44:07+00:00",
+      "canonical_id": "mezol:store:v1:7290058197699:0:970",
+      "identity_status": "resolved",
+      "manifest_checked_at": "2026-12-08T00:44:05+02:00",
+      "records_claimed": 3255,
+      "sha256": "ec1fd687438a6c8b671d53e309e43fde8f798ee8306dd3c72028437461e993ac",
+      "verification_error": null
+    },
+    "release_id": "86fd2b41ce77c1091966857c2f83200ac88bfc5910364d76b09199f1cdffe0f1",
+    "objects": 758,
+    "release_bytes": 2446728,
+    "build_seconds": 0.472,
+    "elapsed_seconds": 3.164,
+    "barcode": "3014260283254",
+    "product_id": "1a139c0bb23eb055719616a2beeaec80",
+    "name": "ג'ילט - בלו 2 פלוס סכיני גילוח חד פעמי חמישייה",
+    "price_cents": 1000,
+    "quantity": 2,
+    "line_total_cents": 2000,
+    "storage_usage": {
+      "class_a": 762,
+      "class_b": 766,
+      "serving_bytes": 108250,
+      "serving_reads": 6
+    }
+  },
+  "live-probes": {
+    "observed_at_utc": "2026-12-08T00:40:37+02:00",
+    "sources": 33,
+    "eligible": 26,
+    "requests": 102,
+    "bytes": 15317371,
+    "results": [
+      {
+        "chain": "carrefour:carrefour",
+        "file": "PriceFull7290055700007-001-416-20261208-000013.gz",
+        "rawSha256": "406122247686e63fb26e6a446d5c905221516332fbd2fef0c9487409f3178545",
+        "sourceEffectiveAt": "2026-12-08 00:00:13",
+        "requests": 4,
+        "transferredBytes": 1007440,
+        "publication": {
+          "status": "eligible",
+          "rows": 10978
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 868074
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 9656117
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "carrefour:carrefour|1|416",
+            "rows": 10978
+          }
+        }
+      },
+      {
+        "chain": "laib:victory",
+        "file": null,
+        "rawSha256": null,
+        "sourceEffectiveAt": null,
+        "requests": 1,
+        "transferredBytes": 2,
+        "publication": null,
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "StopIteration",
+            "detail": ""
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          }
+        }
+      },
+      {
+        "chain": "laib:mshuk",
+        "file": null,
+        "rawSha256": null,
+        "sourceEffectiveAt": null,
+        "requests": 1,
+        "transferredBytes": 2,
+        "publication": null,
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "StopIteration",
+            "detail": ""
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          }
+        }
+      },
+      {
+        "chain": "laib:hcohen",
+        "file": null,
+        "rawSha256": null,
+        "sourceEffectiveAt": null,
+        "requests": 1,
+        "transferredBytes": 0,
+        "publication": null,
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "transport",
+            "detail": "transport: TimeoutError: timed out"
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "transport"
+          }
+        }
+      },
+      {
+        "chain": "hazihinam:hazihinam",
+        "file": "PriceFull7290700100008-000-103-20261207-235209.gz",
+        "rawSha256": "38dad7f5c70a08a1d4fbef7f11f33372bb09f31d0c884ca199e72c1618df6506",
+        "sourceEffectiveAt": "2026-12-07 23:52:09",
+        "requests": 2,
+        "transferredBytes": 635965,
+        "publication": {
+          "status": "eligible",
+          "rows": 9509
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 569658
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 9791878
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "hazihinam:hazihinam|0|103",
+            "rows": 9509
+          }
+        }
+      },
+      {
+        "chain": "netivhesed:netivhesed",
+        "file": "PriceFull7290058160839-002-001-20261207-051519.GZ",
+        "rawSha256": "e30383099cea30f5f4b7f032364e62155f8b0ccd22a7ff41b22bcaaf7dab079b",
+        "sourceEffectiveAt": "2026-12-07 05:15:19",
+        "requests": 3,
+        "transferredBytes": 267671,
+        "publication": {
+          "status": "eligible",
+          "rows": 3846
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 190185
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3399355
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "netivhesed:netivhesed|2|1",
+            "rows": 3846
+          }
+        }
+      },
+      {
+        "chain": "kt:kt",
+        "file": "PriceFull5144744100002-001-001-20261208-000001.xml.gz",
+        "rawSha256": "04e019c73ed7225eddbce5339c11161cb9951b97621b3bdd253f24b9265f5382",
+        "sourceEffectiveAt": null,
+        "requests": 2,
+        "transferredBytes": 23623,
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics",
+          "rows": 0
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 16312
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 200412
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "kt:kt|1|1"
+          }
+        }
+      },
+      {
+        "chain": "bina:ktshivuk",
+        "file": "PriceFull7290058289400-000-004-20261207-020420.GZ",
+        "rawSha256": "49ef5a0eb0373f048779f4b6e76d1c50f0ddadf024c87cad39422993cd6923c3",
+        "sourceEffectiveAt": "2026-12-07 02:04:20",
+        "requests": 2,
+        "transferredBytes": 392474,
+        "publication": {
+          "status": "eligible",
+          "rows": 5591
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 244853
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 4876206
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:ktshivuk|0|4",
+            "rows": 5591
+          }
+        }
+      },
+      {
+        "chain": "wolt:wolt",
+        "file": "PriceFull7290058249350-000-026-20261208-000039.gz",
+        "rawSha256": "ef4a63a881576cfc6984709fc6d404e9e3298630e4d44af833fd115da032eff3",
+        "sourceEffectiveAt": null,
+        "requests": 3,
+        "transferredBytes": 344017,
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics",
+          "rows": 0
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 327430
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3628622
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "wolt:wolt|0|26"
+          }
+        }
+      },
+      {
+        "chain": "cerberus:paz_bo",
+        "file": "PriceFull7290644700005-001-633-20261208-003519.gz",
+        "rawSha256": "e11ca144a88703439b9d00996e45746307bb97f6b0e5a1189cdfea22aee06994",
+        "sourceEffectiveAt": "2026-12-08 00:35:19",
+        "requests": 5,
+        "transferredBytes": 260713,
+        "publication": {
+          "status": "eligible",
+          "rows": 1831
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 117834
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 1469951
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:paz_bo|1|633",
+            "rows": 1831
+          }
+        }
+      },
+      {
+        "chain": "bina:citymarketkiryatgat",
+        "file": "PriceFull7290058266241-000-080-20261207-020334.GZ",
+        "rawSha256": "c3c5d4f2e9efc7ecfc85d1143fbc48b925a8f087a750eae961a56e032770b58b",
+        "sourceEffectiveAt": "2026-12-07 02:03:34",
+        "requests": 2,
+        "transferredBytes": 450175,
+        "publication": {
+          "status": "eligible",
+          "rows": 2947
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 118161
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 2537298
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:citymarketkiryatgat|0|80",
+            "rows": 2947
+          }
+        }
+      },
+      {
+        "chain": "bina:goodpharm",
+        "file": "PriceFull7290058197699-000-970-20261207-040323.GZ",
+        "rawSha256": "f78aabe1a213ae382457eb762866c1623db504af737612b2964081e28625ccbf",
+        "sourceEffectiveAt": "2026-12-07 04:03:23",
+        "requests": 2,
+        "transferredBytes": 497965,
+        "publication": {
+          "status": "eligible",
+          "rows": 3255
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 160247
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 2986082
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:goodpharm|0|970",
+            "rows": 3255
+          }
+        }
+      },
+      {
+        "chain": "bina:kingstore",
+        "file": "PriceFull7290058108879-000-340-20261207-040641.GZ",
+        "rawSha256": "17b7f94ef411878ed62701409f560bbeebcffc2ca1e97618c91e5a3098c66c6f",
+        "sourceEffectiveAt": "2026-12-07 04:06:41",
+        "requests": 2,
+        "transferredBytes": 439451,
+        "publication": {
+          "status": "eligible",
+          "rows": 2258
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 104109
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 2068388
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:kingstore|0|340",
+            "rows": 2258
+          }
+        }
+      },
+      {
+        "chain": "bina:maayan2000",
+        "file": "PriceFull7290058159628-000-065-20261207-030347.GZ",
+        "rawSha256": "cf07c0c8e5ca3f49848171b78f81c9f32700ab22da60ce3afddd55f42a27583b",
+        "sourceEffectiveAt": "2026-12-07 03:03:47",
+        "requests": 2,
+        "transferredBytes": 452392,
+        "publication": {
+          "status": "eligible",
+          "rows": 2962
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 137178
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 2593193
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:maayan2000|0|65",
+            "rows": 2962
+          }
+        }
+      },
+      {
+        "chain": "bina:shefabirkathashem",
+        "file": "PriceFull7290058134977-000-042-20261207-050821.GZ",
+        "rawSha256": "4fd06e50f9a04f7d9ae6d572b131ccf0a7cb23963305720aee1cc4885fad6128",
+        "sourceEffectiveAt": "2026-12-07 05:08:21",
+        "requests": 2,
+        "transferredBytes": 521966,
+        "publication": {
+          "status": "eligible",
+          "rows": 3859
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 180466
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3529416
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:shefabirkathashem|0|42",
+            "rows": 3859
+          }
+        }
+      },
+      {
+        "chain": "bina:shuk-hayir",
+        "file": "PriceFull7290058148776-000-319-20261207-050431.GZ",
+        "rawSha256": "c32251fea86a116b3b9e24962dfc5f1e7fac0991a2f2ad72b3fdd412e2f5b46f",
+        "sourceEffectiveAt": "2026-12-07 05:04:31",
+        "requests": 2,
+        "transferredBytes": 406246,
+        "publication": {
+          "status": "eligible",
+          "rows": 1461
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 71285
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 1297037
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:shuk-hayir|0|319",
+            "rows": 1461
+          }
+        }
+      },
+      {
+        "chain": "bina:superbareket",
+        "file": "PriceFull7290875100001-002-068-20261207-040841.GZ",
+        "rawSha256": "d7a951a2ae4686030d782dd1be6a060286c07d3b5f4ff1bb65e4130eb60f8ec8",
+        "sourceEffectiveAt": "2026-12-07 04:08:41",
+        "requests": 2,
+        "transferredBytes": 531828,
+        "publication": {
+          "status": "eligible",
+          "rows": 4858
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 196236
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 4132022
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:superbareket|2|68",
+            "rows": 4858
+          }
+        }
+      },
+      {
+        "chain": "bina:supersapir",
+        "file": "PriceFull7290058156016-012-149-20261207-054444.GZ",
+        "rawSha256": "7ab9e3816a0c28b8789f2285c4123a47aebaf312848c7d76b2980d60284ff7d1",
+        "sourceEffectiveAt": "2026-12-07 05:44:44",
+        "requests": 2,
+        "transferredBytes": 342452,
+        "publication": {
+          "status": "eligible",
+          "rows": 28
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 2251
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 24053
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:supersapir|12|149",
+            "rows": 28
+          }
+        }
+      },
+      {
+        "chain": "bina:zolvebegadol",
+        "file": "PriceFull7290058173198-000-089-20261207-050454.GZ",
+        "rawSha256": "edfd8adb75283e1de221a7579969c62db3c9238744f4cb7c7cf6976b23d5e09f",
+        "sourceEffectiveAt": "2026-12-07 05:04:54",
+        "requests": 2,
+        "transferredBytes": 521352,
+        "publication": {
+          "status": "eligible",
+          "rows": 4279
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 205126
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 3709724
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "bina:zolvebegadol|0|89",
+            "rows": 4279
+          }
+        }
+      },
+      {
+        "chain": "cerberus:doralon",
+        "file": "PriceFull7290492000005-002-902-20261208-004017.gz",
+        "rawSha256": "8083d972f3497a2771e14e65384d0ee777cdcf37d053295c5b6d2c99edd3d3cd",
+        "sourceEffectiveAt": "2026-12-08 00:40:17",
+        "requests": 5,
+        "transferredBytes": 192804,
+        "publication": {
+          "status": "eligible",
+          "rows": 1325
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 94612
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 1136304
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:doralon|2|902",
+            "rows": 1325
+          }
+        }
+      },
+      {
+        "chain": "cerberus:freshmarket",
+        "file": "PriceFull7290876100000-001-014-20261208-003411.gz",
+        "rawSha256": "c230f4d6f04e525ac1f2ef6c1fcb3407b9821b86c48a32ba3e1357d2e818708a",
+        "sourceEffectiveAt": "2026-12-08 00:34:11",
+        "requests": 5,
+        "transferredBytes": 512938,
+        "publication": {
+          "status": "eligible",
+          "rows": 6831
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 441725
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 6187309
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:freshmarket|1|14",
+            "rows": 6831
+          }
+        }
+      },
+      {
+        "chain": "cerberus:keshet",
+        "file": "PriceFull7290785400000-001-016-20261208-001019.gz",
+        "rawSha256": "dba946bffe5dff8796f2c26edd4e976d52054d724bcd6be4ab336fa0103d4ae9",
+        "sourceEffectiveAt": "2026-12-08 00:10:19",
+        "requests": 5,
+        "transferredBytes": 1414114,
+        "publication": {
+          "status": "eligible",
+          "rows": 17979
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 1352170
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 16712676
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:keshet|1|16",
+            "rows": 17979
+          }
+        }
+      },
+      {
+        "chain": "cerberus:osherad",
+        "file": null,
+        "rawSha256": null,
+        "sourceEffectiveAt": null,
+        "requests": 4,
+        "transferredBytes": 53816,
+        "publication": null,
+        "stages": {
+          "listing": {
+            "status": "failed",
+            "code": "StopIteration",
+            "detail": ""
+          },
+          "download": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "decompression": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "parsing": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          },
+          "identity": {
+            "status": "not_reached",
+            "blockedBy": "listing",
+            "reason": "StopIteration"
+          }
+        }
+      },
+      {
+        "chain": "cerberus:politzer",
+        "file": "PriceFull7291059100008-001-009-20261208-001013.gz",
+        "rawSha256": "5ac6e1255424c6a85da125ccc4729dc69d87a93a3a1d08388cba3b1dcc23e0ee",
+        "sourceEffectiveAt": "2026-12-08 00:10:13",
+        "requests": 5,
+        "transferredBytes": 999038,
+        "publication": {
+          "status": "eligible",
+          "rows": 13183
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 940776
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 12056685
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:politzer|1|9",
+            "rows": 13183
+          }
+        }
+      },
+      {
+        "chain": "cerberus:ramilevi",
+        "file": "PriceFull7290058140886-001-732-20261208-001131.gz",
+        "rawSha256": "2709dd77af9c0f3e022d0967ec2362a29275e3358104d3af83f62afce627577c",
+        "sourceEffectiveAt": "2026-12-08 00:11:31",
+        "requests": 5,
+        "transferredBytes": 611361,
+        "publication": {
+          "status": "eligible",
+          "rows": 5252
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 381384
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 4552280
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:ramilevi|1|732",
+            "rows": 5252
+          }
+        }
+      },
+      {
+        "chain": "cerberus:salachd",
+        "file": "PriceFull7290526500006-001-004-20261208-002000.gz",
+        "rawSha256": "c5f78f4f53f3d3200d3f0c7a33874021d5a106f9cf7f3cfff3ab8b61db335bed",
+        "sourceEffectiveAt": "2026-12-08 00:20:00",
+        "requests": 5,
+        "transferredBytes": 858962,
+        "publication": {
+          "status": "eligible",
+          "rows": 12230
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 800697
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 10690058
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:salachd|1|4",
+            "rows": 12230
+          }
+        }
+      },
+      {
+        "chain": "cerberus:stop_market",
+        "file": "PriceFull7290639000004-001-012-20261208-001019.gz",
+        "rawSha256": "3807c55510da35a505078603f53bcf1e9f7935f6eada883ee54614b3dde47818",
+        "sourceEffectiveAt": "2026-12-08 00:10:19",
+        "requests": 5,
+        "transferredBytes": 1271066,
+        "publication": {
+          "status": "eligible",
+          "rows": 16172
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 1210870
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 14224948
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:stop_market|1|12",
+            "rows": 16172
+          }
+        }
+      },
+      {
+        "chain": "cerberus:tivtaam",
+        "file": "PriceFull7290873255550-000-523-20261207-004004.gz",
+        "rawSha256": "6427590f996a5523839c67f4018d1b4766dd63a40fed702bcf43c43e68eae5cd",
+        "sourceEffectiveAt": "2026-12-07 00:40:04",
+        "requests": 5,
+        "transferredBytes": 76770,
+        "publication": {
+          "status": "eligible",
+          "rows": 69
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 4079
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 58793
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:tivtaam|0|523",
+            "rows": 69
+          }
+        }
+      },
+      {
+        "chain": "cerberus:yohananof",
+        "file": "PriceFull7290803800003-000-073-20261207-004032.gz",
+        "rawSha256": "5d672b1f1c5ed37cb0ce123d08e1f8ab0e1ee8391db7b85f261c301ba69f0a72",
+        "sourceEffectiveAt": "2026-12-07 00:40:32",
+        "requests": 5,
+        "transferredBytes": 597293,
+        "publication": {
+          "status": "eligible",
+          "rows": 11827
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 519504
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 9754620
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:yohananof|0|73",
+            "rows": 11827
+          }
+        }
+      },
+      {
+        "chain": "cerberus:yuda_ho",
+        "file": "PriceFull7290058177776-001-241-20261208-001515.gz",
+        "rawSha256": "7355645ff614c86c5b5ab7b99c77fe5daf213dddadc060ac6b931835f4fbdb3d",
+        "sourceEffectiveAt": "2026-12-08 00:15:15",
+        "requests": 5,
+        "transferredBytes": 397941,
+        "publication": {
+          "status": "eligible",
+          "rows": 5482
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 328109
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 4856994
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "cerberus:yuda_ho|1|241",
+            "rows": 5482
+          }
+        }
+      },
+      {
+        "chain": "citymarket:citymarket",
+        "file": "PriceFull7290000000003-000-009-20261208-003224.gz",
+        "rawSha256": "8b06eab6964a023ccbfe0bebdbbf4a71482ec78f59fdb1672ff0eca3ac91896e",
+        "sourceEffectiveAt": null,
+        "requests": 2,
+        "transferredBytes": 177128,
+        "publication": {
+          "status": "blocked",
+          "reason": "missing_weight_semantics",
+          "rows": 0
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 125726
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 2494714
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "citymarket:citymarket|0|9"
+          }
+        }
+      },
+      {
+        "chain": "shufersal:shufersal",
+        "file": "PriceFull7290027600007-001-001-20261207-030000.gz",
+        "rawSha256": "bc5cd768444895c84dfbb051f35022890d52da9ba6a7834580c1ff21cf6d1863",
+        "sourceEffectiveAt": "2026-12-07 03:00:00",
+        "requests": 2,
+        "transferredBytes": 348807,
+        "publication": {
+          "status": "eligible",
+          "rows": 6462
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 332036
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 5517360
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "shufersal:shufersal|1|1",
+            "rows": 6462
+          }
+        }
+      },
+      {
+        "chain": "superpharm:superpharm",
+        "file": "PriceFull7290172900007-000-304-20261207-071532.gz",
+        "rawSha256": "ecb8a17dac4fa30e93b0dfb018bae2e694c7f4dfc8aa0b739cb1ea2441bd89ff",
+        "sourceEffectiveAt": "2026-12-07 07:15:32",
+        "requests": 2,
+        "transferredBytes": 709599,
+        "publication": {
+          "status": "eligible",
+          "rows": 7463
+        },
+        "stages": {
+          "listing": {
+            "status": "ok",
+            "sampleCount": 1
+          },
+          "download": {
+            "status": "ok",
+            "bytes": 597533
+          },
+          "decompression": {
+            "status": "ok",
+            "bytes": 6653504
+          },
+          "parsing": {
+            "status": "ok"
+          },
+          "identity": {
+            "status": "ok",
+            "key": "superpharm:superpharm|0|304",
+            "rows": 7463
+          }
+        }
+      }
+    ]
+  },
+  "quota-load": {
+    "storage_parallel_requests": 64,
+    "storage_admitted": 10,
+    "storage_denied": 54,
+    "ledger": {
+      "class_b": 10,
+      "serving_reads": 10
+    },
+    "collector_parallel_requests": 64,
+    "collector_admitted": 10,
+    "collector_denied": 54
+  },
+  "recovery": {
+    "source_release": "86fd2b41ce77c1091966857c2f83200ac88bfc5910364d76b09199f1cdffe0f1",
+    "repeat_uploaded_objects": 0,
+    "drill_release": "50d1f4a27318470e3b339b2a39cefd791213de7984d6ea626ea021da7ffcba25",
+    "rollback": {
+      "current": "86fd2b41ce77c1091966857c2f83200ac88bfc5910364d76b09199f1cdffe0f1",
+      "previous": "50d1f4a27318470e3b339b2a39cefd791213de7984d6ea626ea021da7ffcba25"
+    },
+    "stop_refused_storage_read": true,
+    "after_stop_release": "86fd2b41ce77c1091966857c2f83200ac88bfc5910364d76b09199f1cdffe0f1"
+  },
+  "current-indexes": {
+    "observed_at": "2026-12-07T22:44:06.007603+00:00",
+    "mode": "manifest claims only; shards not reverified",
+    "requests": 34,
+    "bytes": 1116034,
+    "directory_entries": 2455,
+    "directory_sha256": "750f057514623994f73ec81601f70c203a3566e043ffceab4ba44b74895cb479",
+    "sources": [
+      {
+        "source": "bina:citymarketkiryatgat",
+        "sha256": "bce2d738991161131b8317b4ca23e89b755ddcc6ecae23c7aae484b11df5a001",
+        "stores_claimed": 27,
+        "rows_claimed": 96979,
+        "fresh_claimed": 27,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 27
+        }
+      },
+      {
+        "source": "bina:goodpharm",
+        "sha256": "cf1a1f1cf6bc8aa9f6d0a828a3768f8557602353371e8f79846e16aa0611b963",
+        "stores_claimed": 84,
+        "rows_claimed": 271685,
+        "fresh_claimed": 84,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 84
+        }
+      },
+      {
+        "source": "bina:kingstore",
+        "sha256": "4ec1a3bdb6d9868c0145dbbccb1d51f79279d9b188ce5f8d63816147e7d8f8e0",
+        "stores_claimed": 48,
+        "rows_claimed": 184786,
+        "fresh_claimed": 48,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 48
+        }
+      },
+      {
+        "source": "bina:ktshivuk",
+        "sha256": "cc518d59a01e1e8e5ac13c78ef9e983821097dd3ba66e973eaa837ee2c8ab631",
+        "stores_claimed": 4,
+        "rows_claimed": 17619,
+        "fresh_claimed": 4,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 4
+        }
+      },
+      {
+        "source": "bina:maayan2000",
+        "sha256": "9bd5365996cecfba12d24830d426748fbb967f28621b72d43d3e92a4df1e9867",
+        "stores_claimed": 38,
+        "rows_claimed": 107443,
+        "fresh_claimed": 38,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 38
+        }
+      },
+      {
+        "source": "bina:shefabirkathashem",
+        "sha256": "e804f0c4f7e33d8f8e8c20d13ea6dc5411447982dd44be94b29aede34a45791c",
+        "stores_claimed": 22,
+        "rows_claimed": 59488,
+        "fresh_claimed": 22,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 22
+        }
+      },
+      {
+        "source": "bina:shuk-hayir",
+        "sha256": "749340d5f1046d8f0f620b3f528b4783bb5971a03122e3b7d2ed377ca174cd08",
+        "stores_claimed": 25,
+        "rows_claimed": 97670,
+        "fresh_claimed": 25,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 25
+        }
+      },
+      {
+        "source": "bina:superbareket",
+        "sha256": "5bdbfd6d681101a2394164891451ad8dc605d9c647b9b4bb80d4f1d692290cb3",
+        "stores_claimed": 14,
+        "rows_claimed": 79511,
+        "fresh_claimed": 14,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 14
+        }
+      },
+      {
+        "source": "bina:supersapir",
+        "sha256": "d543e0cf3392ce3aacdd7ec143313e5b66852d19bd64567ca33db18c6d2b8566",
+        "stores_claimed": 93,
+        "rows_claimed": 344802,
+        "fresh_claimed": 92,
+        "aging_claimed": 0,
+        "stale_claimed": 1,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 93
+        }
+      },
+      {
+        "source": "bina:zolvebegadol",
+        "sha256": "24b48fee1fbf64d3ed33db23473fa0d1b4204870b952c58d8b184639c1e56369",
+        "stores_claimed": 34,
+        "rows_claimed": 144591,
+        "fresh_claimed": 34,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 34
+        }
+      },
+      {
+        "source": "carrefour:carrefour",
+        "sha256": "b895eb1a44e2a1a3fcbe925d7f19f0601fd722051f774b0107c862c43a73c256",
+        "stores_claimed": 139,
+        "rows_claimed": 1135555,
+        "fresh_claimed": 138,
+        "aging_claimed": 1,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 139
+        }
+      },
+      {
+        "source": "cerberus:doralon",
+        "sha256": "b0c2ffcde2bd41832f54596e045595464e5b383a613d52d866fba4629cb0167b",
+        "stores_claimed": 157,
+        "rows_claimed": 533630,
+        "fresh_claimed": 35,
+        "aging_claimed": 121,
+        "stale_claimed": 1,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 157
+        }
+      },
+      {
+        "source": "cerberus:freshmarket",
+        "sha256": "9754772c6fdc164eeb75b0329688b188ac187b3f1b0d2fe22183aeb8b2e8c122",
+        "stores_claimed": 47,
+        "rows_claimed": 399874,
+        "fresh_claimed": 5,
+        "aging_claimed": 42,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 47
+        }
+      },
+      {
+        "source": "cerberus:keshet",
+        "sha256": "0a58fcde7a441129d99c968ea6b6bd0370bc673d237cbc22e67496eda8ffbdc4",
+        "stores_claimed": 27,
+        "rows_claimed": 368857,
+        "fresh_claimed": 4,
+        "aging_claimed": 19,
+        "stale_claimed": 4,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 26,
+          "archive": 1
+        }
+      },
+      {
+        "source": "cerberus:osherad",
+        "sha256": "9e10ccf13fced0087e99425b2d62c8b27754a151ac05bf7f72cf0616da90dd6b",
+        "stores_claimed": 24,
+        "rows_claimed": 134389,
+        "fresh_claimed": 24,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 24
+        }
+      },
+      {
+        "source": "cerberus:paz_bo",
+        "sha256": "5537c44007bb5aea6efc4854f1f0a97805214b6cccdda9dd97643a0bb2282b2c",
+        "stores_claimed": 241,
+        "rows_claimed": 395258,
+        "fresh_claimed": 0,
+        "aging_claimed": 233,
+        "stale_claimed": 8,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 241
+        }
+      },
+      {
+        "source": "cerberus:politzer",
+        "sha256": "ddf77740b0494989acf980450da058f3b4e2143251624eebefce10eca6aeb425",
+        "stores_claimed": 8,
+        "rows_claimed": 103953,
+        "fresh_claimed": 0,
+        "aging_claimed": 8,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 8
+        }
+      },
+      {
+        "source": "cerberus:ramilevi",
+        "sha256": "bacf6d2191254ddf713d0667b74a19a1c30b7c0150ec19911dbfe26eac5590c5",
+        "stores_claimed": 99,
+        "rows_claimed": 1017766,
+        "fresh_claimed": 96,
+        "aging_claimed": 3,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 98,
+          "archive": 1
+        }
+      },
+      {
+        "source": "cerberus:salachd",
+        "sha256": "a22ded0b0a14ac4d2f4890784dc0a09d3f61f83abc85fe414ceb25b28b0b15a3",
+        "stores_claimed": 6,
+        "rows_claimed": 96903,
+        "fresh_claimed": 0,
+        "aging_claimed": 6,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 6
+        }
+      },
+      {
+        "source": "cerberus:stop_market",
+        "sha256": "e55a6b1214777774b19f54a3f348bdb5689f2da03f7a1c814d46c2311653f1eb",
+        "stores_claimed": 12,
+        "rows_claimed": 179330,
+        "fresh_claimed": 7,
+        "aging_claimed": 5,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 12
+        }
+      },
+      {
+        "source": "cerberus:tivtaam",
+        "sha256": "e3271367803c39643d77e57bdcf67be497395c53f3cda1ab652a023d7734233e",
+        "stores_claimed": 54,
+        "rows_claimed": 577503,
+        "fresh_claimed": 0,
+        "aging_claimed": 51,
+        "stale_claimed": 3,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 54
+        }
+      },
+      {
+        "source": "cerberus:yohananof",
+        "sha256": "3702fc16de76f8e20c3799d31a183dd0ae4dd421f819a7b803a10fb2a52d83bc",
+        "stores_claimed": 47,
+        "rows_claimed": 475073,
+        "fresh_claimed": 0,
+        "aging_claimed": 47,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 47
+        }
+      },
+      {
+        "source": "cerberus:yuda_ho",
+        "sha256": "34320e2636b1e1e8ec67b23658fb57f0d1aaf5ef2662c0535e1646de68437259",
+        "stores_claimed": 27,
+        "rows_claimed": 155409,
+        "fresh_claimed": 23,
+        "aging_claimed": 4,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 26,
+          "archive": 1
+        }
+      },
+      {
+        "source": "citymarket:citymarket",
+        "sha256": "faf3d86fa27e99bd06c79485e2b0039c4f3ca5e94bf89a79479b01c1f306e45a",
+        "stores_claimed": 27,
+        "rows_claimed": 491656,
+        "fresh_claimed": 8,
+        "aging_claimed": 19,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 12,
+          "archive": 15
+        }
+      },
+      {
+        "source": "hazihinam:hazihinam",
+        "sha256": "e93c5a5455adb9feef279b2808081e5c5dd7ac781a3b2c6ca501491eaaf1076d",
+        "stores_claimed": 13,
+        "rows_claimed": 123014,
+        "fresh_claimed": 5,
+        "aging_claimed": 8,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 13
+        }
+      },
+      {
+        "source": "kt:kt",
+        "sha256": "d9e3cd7f27b71adeaff44a045ae62c0deb883a241368695debed3487b0880987",
+        "stores_claimed": 0,
+        "rows_claimed": 0,
+        "fresh_claimed": 0,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {}
+      },
+      {
+        "source": "laib:hcohen",
+        "sha256": "44a0feeaf9e351ee3b526f9e1737fbebd62383d5df0a29a7f16ce2cfbc159c07",
+        "stores_claimed": 5,
+        "rows_claimed": 44454,
+        "fresh_claimed": 5,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 5
+        }
+      },
+      {
+        "source": "laib:mshuk",
+        "sha256": "6adbd6110a0c50c7ca16061982b1feb71d5d10a4d0322fb22db58e7b8534d353",
+        "stores_claimed": 72,
+        "rows_claimed": 709840,
+        "fresh_claimed": 71,
+        "aging_claimed": 0,
+        "stale_claimed": 1,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 72
+        }
+      },
+      {
+        "source": "laib:victory",
+        "sha256": "224b8841bee610dc4dfd8978abe689a928a097f922ebeee7383e1f9634f6de56",
+        "stores_claimed": 70,
+        "rows_claimed": 574075,
+        "fresh_claimed": 70,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 70
+        }
+      },
+      {
+        "source": "netivhesed:netivhesed",
+        "sha256": "b4aa748047f97e9dd9bdc310f8221766db81331783f3911eb77298d19042273c",
+        "stores_claimed": 91,
+        "rows_claimed": 489785,
+        "fresh_claimed": 91,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 91
+        }
+      },
+      {
+        "source": "shufersal:shufersal",
+        "sha256": "d01b5d09538ffe3c80ce928de6bec91ecb350577d6f477ba1063c9ee2090c880",
+        "stores_claimed": 417,
+        "rows_claimed": 2290354,
+        "fresh_claimed": 417,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "retailer": 417
+        }
+      },
+      {
+        "source": "superpharm:superpharm",
+        "sha256": "50467d615646f9ba925c7757d557890a315c6c7e004468c7ae5ccc58ef269143",
+        "stores_claimed": 306,
+        "rows_claimed": 2524129,
+        "fresh_claimed": 306,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {
+          "archive": 306
+        }
+      },
+      {
+        "source": "wolt:wolt",
+        "sha256": "d9e3cd7f27b71adeaff44a045ae62c0deb883a241368695debed3487b0880987",
+        "stores_claimed": 0,
+        "rows_claimed": 0,
+        "fresh_claimed": 0,
+        "aging_claimed": 0,
+        "stale_claimed": 0,
+        "unknown_time": 0,
+        "providers_claimed": {}
+      }
+    ],
+    "stores_claimed": 2278,
+    "rows_claimed": 14225381,
+    "fresh_claimed": 1693,
+    "aging_claimed": 567,
+    "stale_claimed": 18,
+    "unknown_time": 0
+  },
+  "output_heads": {
+    "app": "e6f9d9ae5fca70599abfced7421732879c88fdaa",
+    "ashkelon": "f90104759dfceef0ed4565aea010d95867ffe5d0",
+    "national": "containing Git commit / integration PR head"
+  }
+}
