@@ -12,12 +12,13 @@ from object_storage.releases import encode
 
 from .discovery import search_words
 from .model import (BUCKETS, MANIFEST, REGION, bucket, catalog_path, comparable_price, history_path,
-                    identify, packed, price_basis, price_path, promo_path, store_path)
+                    identify, packed, price_basis, price_path, promo_bucket, promo_path, promo_shard_path, store_path)
 from .sources import scope_key
 
 DDL = """
 CREATE TABLE catalog (
-    id TEXT PRIMARY KEY, barcode_bucket INTEGER, signature TEXT NOT NULL, metadata TEXT NOT NULL
+    id TEXT PRIMARY KEY, barcode_bucket INTEGER, product_bucket INTEGER NOT NULL,
+    signature TEXT NOT NULL, metadata TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE search (
     bucket INTEGER, id TEXT, PRIMARY KEY (bucket,id)
@@ -26,6 +27,7 @@ CREATE TABLE catalog_regions (
     id TEXT, region TEXT, PRIMARY KEY (id,region)
 ) WITHOUT ROWID;
 CREATE INDEX barcode ON catalog (barcode_bucket,id);
+CREATE INDEX product ON catalog (product_bucket,id);
 CREATE TABLE prices (
     region TEXT, bucket INTEGER, id TEXT, store TEXT, value TEXT NOT NULL,
     PRIMARY KEY (region,bucket,id,store)
@@ -96,16 +98,22 @@ def offer(record, kind, promos):
     return result
 
 
-def write_store(root, db, sources, region, store, key, clock):
+def write_store(root, db, sources, region, store, key, clock, *, compact_search):
     identity = sources.identity(key)
     snapshot = sources.store(key)
     promotions = sorted(snapshot.promotions, key=lambda record: record["key"])
     by_item, unattributed = promotion_links(promotions)
     if promotions:
-        write(root, promo_path(region, store), packed({
-            "records": {entry["key"]: entry for entry in promotions},
-            "unattributed": [entry["key"] for entry in unattributed],
-        }))
+        metadata = {"unattributed": [entry["key"] for entry in unattributed]}
+        if compact_search:
+            shards = defaultdict(dict)
+            for entry in promotions:
+                shards[promo_bucket(entry["key"])][entry["key"]] = entry
+            for index, records in sorted(shards.items()):
+                write(root, promo_shard_path(region, store, index), packed(records))
+        else:
+            metadata["records"] = {entry["key"]: entry for entry in promotions}
+        write(root, promo_path(region, store), packed(metadata))
     for record in (*snapshot.prices, *snapshot.promotions):
         if snapshot.kind == "incremental" and instant(record["observed_at"]) > clock:
             raise ValueError(f"Incremental input is newer than the serving snapshot for {key}")
@@ -122,8 +130,8 @@ def write_store(root, db, sources, region, store, key, clock):
         if existing is not None and existing[0] != signature:
             raise ValueError("Serving product digest collision")
         db.execute(
-            "INSERT INTO catalog VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-            "metadata=min(metadata,excluded.metadata)", (product_id, barcode_bucket, signature, text),
+            "INSERT INTO catalog VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+            "metadata=min(metadata,excluded.metadata)", (product_id, barcode_bucket, bucket(product_id), signature, text),
         )
         db.execute("INSERT OR IGNORE INTO catalog_regions VALUES(?,?)", (product_id, region))
         words = (*search_words(metadata["name"]), *search_words(metadata["manufacturer"]))
@@ -145,6 +153,7 @@ def write_store(root, db, sources, region, store, key, clock):
         "unattributed_promotions": len(unattributed),
         "history_coverage": ("export_available" if snapshot.kind == "incremental" and sources.paths[3]
                              else "not_loaded"),
+        **({"promotion_index": "store-bucket-v1"} if promotions and compact_search else {}),
     }
 
 
@@ -176,7 +185,7 @@ def write_history(db, sources, clock, history_scope):
                        (region, bucket(ident), ident, observed, event["id"], compact(dict(event, store_id=store))))
 
 
-def emit_indexes(root, db):
+def emit_indexes(root, db, *, compact_search):
     joined = db.execute(
         "SELECT p.region,p.bucket,p.id,c.metadata,p.store,p.value "
         "FROM prices p JOIN catalog c ON c.id=p.id ORDER BY p.region,p.bucket,p.id,p.store"
@@ -194,6 +203,10 @@ def emit_indexes(root, db):
     for (region, index), rows in groupby(history, key=lambda row: row[:2]):
         data = {ident: [decode(row[3]) for row in events] for ident, events in groupby(rows, key=lambda row: row[2])}
         write(root, history_path(region, index), packed(data))
+    if compact_search:
+        products = db.execute("SELECT product_bucket,id,metadata FROM catalog ORDER BY product_bucket,id")
+        for index, rows in groupby(products, key=lambda row: row[0]):
+            write(root, catalog_path("products", index), packed({row[1]: decode(row[2]) for row in rows}))
     postings = db.execute(
         "SELECT s.bucket,s.id,c.metadata,r.region FROM search s JOIN catalog c ON c.id=s.id "
         "JOIN catalog_regions r ON r.id=s.id ORDER BY s.bucket,s.id,r.region"
@@ -202,16 +215,22 @@ def emit_indexes(root, db):
         listing = []
         for _, matches in groupby(rows, key=lambda row: row[1]):
             _, _, metadata, first = next(matches)
-            listing.append(dict(decode(metadata), listed_regions=[first, *(row[3] for row in matches)]))
+            product = decode(metadata)
+            if compact_search:
+                product = {key: product[key] for key in ("id", "name", "manufacturer")}
+            listing.append(dict(product, listed_regions=[first, *(row[3] for row in matches)]))
         write(root, catalog_path("search", index), packed(listing))
     barcodes = db.execute(
         "SELECT barcode_bucket,metadata FROM catalog WHERE barcode_bucket IS NOT NULL ORDER BY barcode_bucket,id"
     )
     for index, rows in groupby(barcodes, key=lambda row: row[0]):
-        write(root, catalog_path("barcode", index), packed([decode(row[1]) for row in rows]))
+        items = [decode(row[1]) for row in rows]
+        if compact_search:
+            items = [{key: item[key] for key in ("id", "gtin")} for item in items]
+        write(root, catalog_path("barcode", index), packed(items))
 
 
-def build(sources, regions, output, *, as_of):
+def build(sources, regions, output, *, as_of, compact_search=False):
     """Write a fresh directory suitable for Repository.publish or storage CLI publish."""
     clock = instant(as_of)
     audited_at = instant(sources.health["generated_at"])
@@ -240,7 +259,8 @@ def build(sources, regions, output, *, as_of):
                 covered.update(resolved)
                 stores = {}
                 for store, key in resolved.items():
-                    row = write_store(root, db, sources, region, store, key, clock)
+                    row = write_store(root, db, sources, region, store, key, clock,
+                                      compact_search=compact_search)
                     stores[store] = row
                     if row["history_coverage"] == "export_available":
                         history_scope[key] = (region, store, row["gln"])
@@ -250,12 +270,12 @@ def build(sources, regions, output, *, as_of):
                 write(root, store_path(region), packed({"stores": stores, "unresolved_stores": quarantine}))
                 metadata[region] = {"resolved_stores": len(stores), "unresolved_stores": len(quarantine)}
             write_history(db, sources, clock, history_scope)
-            emit_indexes(root, db)
+            emit_indexes(root, db, compact_search=compact_search)
             manifest = {
                 "schema_version": 1, "generated_at": clock, "audit_generated_at": audited_at,
                 "currency": "ILS", "encoding": "gzip-json", "buckets": BUCKETS,
                 "thresholds": sources.thresholds, "regions": metadata,
-                "search_index": "regional-edges-v1",
+                "search_index": "regional-compact-v2" if compact_search else "regional-edges-v1",
                 "history_input_loaded": sources.paths[3] is not None,
             }
             write(root, MANIFEST, encode(manifest))

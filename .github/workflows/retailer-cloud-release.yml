@@ -5,10 +5,19 @@ on:
       operation:
         description: Publish a validated release or switch to the retained previous release
         type: choice
-        options: [publish, rollback]
+        options: [publish, rollback, regional-publish, regional-rollback, partition-publish, partition-rollback, carrefour-transport]
         default: publish
       expected_current:
-        description: Full active release ID required for rollback
+        description: Full active release ID for a rollback
+        type: string
+        required: false
+      source:
+        description: Source to collect in a partition-publish dispatch
+        type: choice
+        options: [all, shufersal, carrefour, shuk-hayir, rami-levy, osher-ad, shufersal-tel-aviv]
+        default: all
+      partition:
+        description: Exact partition to restore in a partition-rollback dispatch
         type: string
         required: false
   schedule:
@@ -19,8 +28,23 @@ concurrency:
   group: mezol-retailer-api-release-v1
   cancel-in-progress: false
 jobs:
+  carrefour-transport:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'carrefour-transport'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Compare DNS, TCP, certificate and HTTP on the public endpoints
+        run: |
+          set -euo pipefail
+          for host in prices.carrefour.co.il shilut.carrefour.co.il prices.shufersal.co.il; do
+            echo "Official endpoint $host"
+            getent ahosts "$host" || true
+            curl --silent --show-error --output /dev/null --connect-timeout 5 --max-time 9 --max-filesize 6000000 \
+              --write-out 'http=%{http_code} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} total=%{time_total} cert=%{ssl_verify_result}\n' \
+              "https://$host/" || echo "curl_exit=$?"
+          done
   collect:
-    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true' && inputs.operation != 'rollback'
+    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.operation == 'publish')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: mezol-cloud-release
@@ -46,8 +70,124 @@ jobs:
           bundle="$(mktemp -d)"
           python infra/cloud-release/collect.py "$bundle" > "$bundle/result.json"
           python infra/cloud-release/publish.py "$bundle" "$bundle/result.json"
+  collect-regional:
+    needs: collect
+    if: >-
+      always() && !cancelled() && vars.MEZOL_REGIONAL_RELEASE_ENABLED == 'true' &&
+      ((github.event_name == 'schedule' && vars.MEZOL_INDEPENDENT_RELEASE_ENABLED != 'true') ||
+      inputs.operation == 'regional-publish')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: mezol-cloud-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ vars.MEZOL_REGIONAL_RELEASE_READER_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: {python-version: '3.12'}
+      - name: Verify the regional reader and install dependencies
+        env:
+          READER_SHA: ${{ vars.MEZOL_REGIONAL_RELEASE_READER_SHA }}
+        run: |
+          [[ "$READER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$READER_SHA"
+          python -m pip install -r requirements-audit.txt
+      - name: Validate and publish real regional partitions
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH=.
+          bundle="$(mktemp -d)"
+          existing=()
+          if python infra/cloud-release/copy_legacy_release.py "$bundle/ness-ziona.zip"; then
+            existing+=("$bundle/ness-ziona.zip")
+            status="$(printf 'header = "Authorization: Bearer %s"\n' "$MEZOL_RELEASE_PUBLISHER_KEY" |
+              curl --config - --fail --silent --show-error --max-time 15 https://mezol-retailer-data.meniviner.workers.dev/v2/status)"
+            if jq -e '.current == null' <<<"$status" >/dev/null; then
+              python infra/cloud-release/publish_regional.py "${existing[@]}"
+            fi
+          fi
+          if python infra/cloud-release/ashkelon.py "$bundle"; then
+            python infra/cloud-release/publish_regional.py "$bundle/ashkelon.zip" "${existing[@]}"
+          else
+            if (( ${#existing[@]} )); then
+              python infra/cloud-release/publish_regional.py "${existing[@]}"
+            fi
+            echo '::error::Ashkelon source validation failed. A previously verified partition is retained only through its original validity window.'
+            exit 1
+          fi
+      - name: Record the regional pointer and bounded usage
+        if: always() && !cancelled()
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$MEZOL_RELEASE_PUBLISHER_KEY" =~ ^[0-9a-f]{64}$ ]]
+          printf 'header = "Authorization: Bearer %s"\n' "$MEZOL_RELEASE_PUBLISHER_KEY" |
+            curl --config - --fail --silent --show-error --max-time 15 https://mezol-retailer-data.meniviner.workers.dev/v2/status |
+            jq -c '{current,previous,usage,limits}'
+  independent-retailers:
+    needs: collect
+    if: >-
+      always() && !cancelled() && vars.MEZOL_INDEPENDENT_RELEASE_ENABLED == 'true' &&
+      (github.event_name == 'schedule' || inputs.operation == 'partition-publish' ||
+      inputs.operation == 'partition-rollback')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: mezol-cloud-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ vars.MEZOL_INDEPENDENT_RELEASE_READER_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: {python-version: '3.12'}
+      - name: Verify the exact reviewed partition publisher
+        env:
+          READER_SHA: ${{ vars.MEZOL_INDEPENDENT_RELEASE_READER_SHA }}
+        run: |
+          set -euo pipefail
+          [[ "$READER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$READER_SHA"
+          python -m pip install -r requirements-audit.txt
+      - name: Collect each source independently and atomically publish verified successes
+        if: github.event_name == 'schedule' || inputs.operation == 'partition-publish'
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+          RETAILER_SOURCE: ${{ inputs.source || 'all' }}
+          SYNC_LEGACY_PHARMACY: ${{ github.event_name == 'schedule' && 'yes' || 'no' }}
+        run: |
+          set -euo pipefail
+          export PYTHONPATH=.
+          arguments=(--source "$RETAILER_SOURCE")
+          if [[ "$SYNC_LEGACY_PHARMACY" == yes ]]; then
+            arguments+=(--sync-good-pharm)
+          fi
+          python infra/cloud-release/refresh_partitions.py "${arguments[@]}"
+      - name: Restore only the selected retailer partition
+        if: inputs.operation == 'partition-rollback'
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+          PARTITION: ${{ inputs.partition }}
+          EXPECTED_CURRENT: ${{ inputs.expected_current }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=. python infra/cloud-release/publish_regional.py \
+            --rollback-partition "$PARTITION" --expected-current "$EXPECTED_CURRENT"
+      - name: Record the pointer and actual bounded usage
+        if: always() && !cancelled()
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$MEZOL_RELEASE_PUBLISHER_KEY" =~ ^[0-9a-f]{64}$ ]]
+          printf 'header = "Authorization: Bearer %s"\n' "$MEZOL_RELEASE_PUBLISHER_KEY" |
+            curl --config - --fail --silent --show-error --max-time 15 https://mezol-retailer-data.meniviner.workers.dev/v2/status |
+            jq -c '{current,previous,usage,limits}'
   rollback:
-    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback'
+    if: github.event_name == 'workflow_dispatch' && (inputs.operation == 'rollback' || inputs.operation == 'regional-rollback')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     environment: mezol-cloud-release
@@ -55,6 +195,7 @@ jobs:
       - name: Verify and swap the previous retailer release
         env:
           EXPECTED_CURRENT: ${{ inputs.expected_current }}
+          RELEASE_PROTOCOL: ${{ inputs.operation == 'regional-rollback' && 'v2' || 'v1' }}
           MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
         run: |
           set -euo pipefail
@@ -62,11 +203,11 @@ jobs:
           [[ "$MEZOL_RELEASE_PUBLISHER_KEY" =~ ^[0-9a-f]{64}$ ]]
           origin=https://mezol-retailer-data.meniviner.workers.dev
           auth="Authorization: Bearer $MEZOL_RELEASE_PUBLISHER_KEY"
-          before="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/v1/status")"
-          previous="$(jq -er --arg active "$EXPECTED_CURRENT" 'select(.current.id == $active) | .previous.id | select(test("^[a-f0-9]{64}$"))' <<<"$before")"
+          before="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/$RELEASE_PROTOCOL/status")"
+          previous="$(jq -er --arg active "$EXPECTED_CURRENT" 'def id: if type=="object" then .id else . end; select((.current|id) == $active) | .previous | id | select(test("^[a-f0-9]{64}$"))' <<<"$before")"
           curl --fail --silent --show-error --max-time 15 -X POST -H "$auth" \
-            -H "If-Match: \"$EXPECTED_CURRENT\"" "$origin/v1/rollback"
-          after="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/v1/status")"
+            -H "If-Match: \"$EXPECTED_CURRENT\"" "$origin/$RELEASE_PROTOCOL/rollback"
+          after="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/$RELEASE_PROTOCOL/status")"
           jq -e --arg active "$previous" --arg previous "$EXPECTED_CURRENT" \
-            '.current.id == $active and .previous.id == $previous' <<<"$after" >/dev/null
+            'def id: if type=="object" then .id else . end; (.current|id) == $active and (.previous|id) == $previous' <<<"$after" >/dev/null
           echo "Confirmed active retailer release $previous"

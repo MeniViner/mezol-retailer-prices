@@ -177,6 +177,14 @@ def promo_path(region, store):
     return f"{PREFIX}/regions/{region}/promotions/{store}.json.gz"
 
 
+def promo_bucket(value):
+    return bucket(value) % 16
+
+
+def promo_shard_path(region, store, index):
+    return f"{PREFIX}/regions/{region}/promotions/{store}/{index:02x}.json.gz"
+
+
 def store_path(region):
     return f"{PREFIX}/regions/{region}/stores.json.gz"
 

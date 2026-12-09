@@ -10,7 +10,7 @@ from object_storage.backends import IntegrityError, sha256
 from object_storage.releases import encode
 
 from serving.build import build
-from serving.model import MANIFEST, bucket, identify, packed, price_path, store_path
+from serving.model import MANIFEST, bucket, identify, packed, price_path, promo_path, promo_shard_path, store_path
 from serving.query import DirectoryReader, Engine, ReleaseReader
 from serving.sources import Sources, load
 from test_incremental import GLN, ITEM, SCOPE, item, promotion, source, xml
@@ -135,7 +135,44 @@ class ServingTest(unittest.TestCase):
 
     def assemble(self, **kwargs):
         sources = Sources(self.audit, pages=self.pages, incremental=self.incremental, history=self.history)
-        return build(sources, kwargs.get("regions", self.regions), kwargs.get("path", self.output), as_of=NOW)
+        return build(sources, kwargs.get("regions", self.regions), kwargs.get("path", self.output),
+                     as_of=NOW, compact_search=kwargs.get("compact_search", False))
+
+    def test_compact_search_preserves_product_contract_and_pages(self):
+        self.assemble()
+        alternate = self.output.parent / "compact-search"
+        self.assemble(path=alternate, compact_search=True)
+        legacy = Engine(DirectoryReader(self.output))
+        compact = Engine(DirectoryReader(alternate))
+        comparison = {"regions": ["south"], "limit": 1}
+        first = compact.search("חלב", **comparison)
+        self.assertEqual(first, legacy.search("חלב", **comparison))
+        self.assertTrue(first["next_cursor"])
+        self.assertEqual(
+            compact.search("חלב", cursor=first["next_cursor"], **comparison),
+            legacy.search("חלב", cursor=first["next_cursor"], **comparison),
+        )
+        self.assertEqual(compact.lookup_barcode(ITEM), legacy.lookup_barcode(ITEM))
+
+    def test_compact_promotion_reads_only_product_buckets_and_keeps_quote(self):
+        self.assemble()
+        alternate = self.output.parent / "compact-search"
+        self.assemble(path=alternate, compact_search=True)
+        legacy = Engine(DirectoryReader(self.output))
+        reader = RecordingReader(alternate)
+        compact = Engine(reader)
+        current = next(row for row in compact.lookup_barcode(ITEM)["products"] if row["quantity_in_package"] == "1")
+        args = ([{"product_id": current["id"], "quantity": 2}], ["south"])
+        options = {"store_ids": [STORE], "at": NOW, "eligibility": {STORE: {"club_ids": ["999"]}}}
+        reader.paths.clear()
+        before = legacy.basket(*args, **options)
+        after = compact.basket(*args, **options)
+        self.assertEqual((before["lines"], before["comparisons"]), (after["lines"], after["comparisons"]))
+        self.assertEqual(after["comparisons"][STORE]["checkout_estimate_cents"], 1250)
+        self.assertNotIn(promo_path("south", STORE), reader.paths)
+        shards = {promo_shard_path("south", STORE, index) for index in range(16)}
+        self.assertTrue(shards.intersection(reader.paths))
+        self.assertLess(len(shards.intersection(reader.paths)), 16)
 
     def test_basket_preserves_store_identity_missing_stale_and_weight(self):
         self.assemble()

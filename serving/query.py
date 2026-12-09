@@ -13,7 +13,8 @@ from object_storage.backends import IntegrityError, MAX_OBJECT
 
 from .discovery import alternatives, page, rank, search_words
 from .model import (BUCKETS, MANIFEST, PRODUCT, barcode, bucket, catalog_path, decimal_string,
-                    history_path, identify, inflate, number, price_path, promo_path, rounded, store_path)
+                    history_path, identify, inflate, number, price_path, promo_bucket, promo_path, promo_shard_path,
+                    rounded, store_path)
 
 MAX_LINES = 50
 MAX_STORES = 64
@@ -353,7 +354,8 @@ class Engine:
         if not any(len(term) >= 2 for term in terms):
             raise ValueError("Use at least two letters or digits in one word")
         scope = self._region_names(regions) if regions is not None else []
-        indexed = self.manifest.get("search_index") == "regional-edges-v1"
+        layout = self.manifest.get("search_index")
+        indexed = layout in ("regional-edges-v1", "regional-compact-v2")
         shards = {}
 
         def candidates(variants, spelling=False):
@@ -399,8 +401,29 @@ class Engine:
         ids = [row["id"] for row in rows]
         selected, next_cursor = page(rows, self._page_key("search", terms, scope, kind, ids), limit, cursor,
                                      accept=in_legacy_region if legacy else None, scan_limit=16 if legacy else None)
-        return self._response(products=[{k: v for k, v in row.items() if k != "listed_regions"} for row in selected],
-                              match_mode=kind, next_cursor=next_cursor, has_more=next_cursor is not None)
+        products = [{k: v for k, v in row.items() if k != "listed_regions"}
+                    for row in self._catalog_results(selected)]
+        return self._response(products=products, match_mode=kind, next_cursor=next_cursor,
+                              has_more=next_cursor is not None)
+
+    def _catalog_results(self, rows):
+        if self.manifest.get("search_index") != "regional-compact-v2":
+            return rows
+        products = []
+        metadata = {}
+        for row in rows:
+            if "identity_confidence" in row:
+                products.append(row)
+                continue
+            ident = product_id(row["id"])
+            index = bucket(ident)
+            if index not in metadata:
+                metadata[index] = self._read(catalog_path("products", index), required=True)
+            product = metadata[index].get(ident)
+            if not product or product.get("id") != ident:
+                raise IntegrityError("Missing product in compact catalog index")
+            products.append(product)
+        return products
 
     def lookup_barcode(self, code, *, limit=20, regions=None, store_ids=None, cursor=None):
         require_limit(limit, 100)
@@ -432,10 +455,12 @@ class Engine:
         elif len(matched) > 1:
             state = "ambiguous"
         else:
-            state = "exact" if matched[0]["identity_confidence"] == "gtin_package_reported" else "needs_verification"
+            [item] = self._catalog_results(matched)
+            state = "exact" if item["identity_confidence"] == "gtin_package_reported" else "needs_verification"
+            matched = [item]
         result, next_cursor = page(matched, self._page_key("barcode", gtin, scope, sorted(stores or {}),
                                                             [row["id"] for row in matched]), limit, cursor)
-        return self._response(query_gtin=gtin, products=result, has_more=next_cursor is not None,
+        return self._response(query_gtin=gtin, products=self._catalog_results(result), has_more=next_cursor is not None,
                               next_cursor=next_cursor, lookup_state=state)
 
     def basket(self, lines, regions, *, store_ids=None, at=None, eligibility=None):
@@ -472,8 +497,7 @@ class Engine:
         promo_records = {}
         for region, keys in groups.items():
             for store in sorted(promo_ids.keys() & set(keys)):
-                records = self._read(promo_path(region, store), required=True)["records"]
-                promo_records[store] = {ident: records[ident] for ident in promo_ids[store]}
+                promo_records[store] = self._promotion_records(region, store, stores[store], promo_ids[store])
         result = []
         for ident, quantity, unit in request:
             product = products.get(ident)
@@ -529,13 +553,28 @@ class Engine:
                               history_coverage={sid: row["history_coverage"] for sid, row in stores.items()},
                               stores=stores, unresolved_stores=quarantine)
 
+    def _promotion_records(self, region, store_id, store, ids, *, legacy_data=None):
+        if store.get("promotion_index") == "store-bucket-v1":
+            groups = defaultdict(list)
+            for ident in ids:
+                groups[promo_bucket(ident)].append(ident)
+            result = {}
+            for index, pending in groups.items():
+                rows = self._read(promo_shard_path(region, store_id, index), required=True)
+                result.update((ident, rows[ident]) for ident in pending)
+            return result
+        data = legacy_data if legacy_data is not None else self._read(promo_path(region, store_id), required=True)
+        return {ident: data["records"][ident] for ident in ids}
+
     def unattributed_promotions(self, region, store_id):
         groups, stores, _ = self._regions([region], [store_id])
         store = stores[store_id]
         records = []
         if store["unattributed_promotions"]:
-            data = self._read(promo_path(next(iter(groups)), store_id), required=True)
-            records = [data["records"][ident] for ident in data["unattributed"]]
+            [selected] = groups
+            data = self._read(promo_path(selected, store_id), required=True)
+            matched = self._promotion_records(selected, store_id, store, data["unattributed"], legacy_data=data)
+            records = [matched[ident] for ident in data["unattributed"]]
         return self._response(store=store, records=records)
 
     def execute(self, request):
