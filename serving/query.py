@@ -353,7 +353,8 @@ class Engine:
         if not any(len(term) >= 2 for term in terms):
             raise ValueError("Use at least two letters or digits in one word")
         scope = self._region_names(regions) if regions is not None else []
-        indexed = self.manifest.get("search_index") == "regional-edges-v1"
+        layout = self.manifest.get("search_index")
+        indexed = layout in ("regional-edges-v1", "regional-compact-v2")
         shards = {}
 
         def candidates(variants, spelling=False):
@@ -399,8 +400,29 @@ class Engine:
         ids = [row["id"] for row in rows]
         selected, next_cursor = page(rows, self._page_key("search", terms, scope, kind, ids), limit, cursor,
                                      accept=in_legacy_region if legacy else None, scan_limit=16 if legacy else None)
-        return self._response(products=[{k: v for k, v in row.items() if k != "listed_regions"} for row in selected],
-                              match_mode=kind, next_cursor=next_cursor, has_more=next_cursor is not None)
+        products = [{k: v for k, v in row.items() if k != "listed_regions"}
+                    for row in self._catalog_results(selected)]
+        return self._response(products=products, match_mode=kind, next_cursor=next_cursor,
+                              has_more=next_cursor is not None)
+
+    def _catalog_results(self, rows):
+        if self.manifest.get("search_index") != "regional-compact-v2":
+            return rows
+        products = []
+        metadata = {}
+        for row in rows:
+            if "identity_confidence" in row:
+                products.append(row)
+                continue
+            ident = product_id(row["id"])
+            index = bucket(ident)
+            if index not in metadata:
+                metadata[index] = self._read(catalog_path("products", index), required=True)
+            product = metadata[index].get(ident)
+            if not product or product.get("id") != ident:
+                raise IntegrityError("Missing product in compact catalog index")
+            products.append(product)
+        return products
 
     def lookup_barcode(self, code, *, limit=20, regions=None, store_ids=None, cursor=None):
         require_limit(limit, 100)
@@ -432,10 +454,12 @@ class Engine:
         elif len(matched) > 1:
             state = "ambiguous"
         else:
-            state = "exact" if matched[0]["identity_confidence"] == "gtin_package_reported" else "needs_verification"
+            [item] = self._catalog_results(matched)
+            state = "exact" if item["identity_confidence"] == "gtin_package_reported" else "needs_verification"
+            matched = [item]
         result, next_cursor = page(matched, self._page_key("barcode", gtin, scope, sorted(stores or {}),
                                                             [row["id"] for row in matched]), limit, cursor)
-        return self._response(query_gtin=gtin, products=result, has_more=next_cursor is not None,
+        return self._response(query_gtin=gtin, products=self._catalog_results(result), has_more=next_cursor is not None,
                               next_cursor=next_cursor, lookup_state=state)
 
     def basket(self, lines, regions, *, store_ids=None, at=None, eligibility=None):

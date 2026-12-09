@@ -135,7 +135,24 @@ class ServingTest(unittest.TestCase):
 
     def assemble(self, **kwargs):
         sources = Sources(self.audit, pages=self.pages, incremental=self.incremental, history=self.history)
-        return build(sources, kwargs.get("regions", self.regions), kwargs.get("path", self.output), as_of=NOW)
+        return build(sources, kwargs.get("regions", self.regions), kwargs.get("path", self.output),
+                     as_of=NOW, compact_search=kwargs.get("compact_search", False))
+
+    def test_compact_search_preserves_product_contract_and_pages(self):
+        self.assemble()
+        alternate = self.output.parent / "compact-search"
+        self.assemble(path=alternate, compact_search=True)
+        legacy = Engine(DirectoryReader(self.output))
+        compact = Engine(DirectoryReader(alternate))
+        comparison = {"regions": ["south"], "limit": 1}
+        first = compact.search("חלב", **comparison)
+        self.assertEqual(first, legacy.search("חלב", **comparison))
+        self.assertTrue(first["next_cursor"])
+        self.assertEqual(
+            compact.search("חלב", cursor=first["next_cursor"], **comparison),
+            legacy.search("חלב", cursor=first["next_cursor"], **comparison),
+        )
+        self.assertEqual(compact.lookup_barcode(ITEM), legacy.lookup_barcode(ITEM))
 
     def test_basket_preserves_store_identity_missing_stale_and_weight(self):
         self.assemble()
