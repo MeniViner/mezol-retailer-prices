@@ -1,0 +1,12 @@
+{
+  "name": "mezol-retailer-data",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": true, "head_sampling_rate": 1},
+  "vars": {"RELEASE_GATE": "open"},
+  "r2_buckets": [{"binding": "RELEASES", "bucket_name": "mezol-retailer-releases"}],
+  "durable_objects": {"bindings": [{"name": "GATE", "class_name": "ReleaseGate"}]},
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["ReleaseGate"]}]
+}
