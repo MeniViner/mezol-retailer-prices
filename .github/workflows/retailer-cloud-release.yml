@@ -47,7 +47,10 @@ jobs:
           python infra/cloud-release/collect.py "$bundle" > "$bundle/result.json"
           python infra/cloud-release/publish.py "$bundle" "$bundle/result.json"
   collect-regional:
-    if: vars.MEZOL_REGIONAL_RELEASE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.operation == 'regional-publish')
+    needs: collect
+    if: >-
+      always() && !cancelled() && vars.MEZOL_REGIONAL_RELEASE_ENABLED == 'true' &&
+      (github.event_name == 'schedule' || inputs.operation == 'regional-publish')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment: mezol-cloud-release
@@ -69,19 +72,37 @@ jobs:
         env:
           MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
         run: |
+          set -euo pipefail
           export PYTHONPATH=.
           bundle="$(mktemp -d)"
           existing=()
           if python infra/cloud-release/copy_legacy_release.py "$bundle/ness-ziona.zip"; then
             existing+=("$bundle/ness-ziona.zip")
-            origin=https://mezol-retailer-data.meniviner.workers.dev
-            status="$(curl --fail --silent --show-error --max-time 15 -H "Authorization: Bearer $MEZOL_RELEASE_PUBLISHER_KEY" "$origin/v2/status")"
+            status="$(printf 'header = "Authorization: Bearer %s"\n' "$MEZOL_RELEASE_PUBLISHER_KEY" |
+              curl --config - --fail --silent --show-error --max-time 15 https://mezol-retailer-data.meniviner.workers.dev/v2/status)"
             if jq -e '.current == null' <<<"$status" >/dev/null; then
               python infra/cloud-release/publish_regional.py "${existing[@]}"
             fi
           fi
-          python infra/cloud-release/ashkelon.py "$bundle"
-          python infra/cloud-release/publish_regional.py "$bundle/ashkelon.zip" "${existing[@]}"
+          if python infra/cloud-release/ashkelon.py "$bundle"; then
+            python infra/cloud-release/publish_regional.py "$bundle/ashkelon.zip" "${existing[@]}"
+          else
+            if (( ${#existing[@]} )); then
+              python infra/cloud-release/publish_regional.py "${existing[@]}"
+            fi
+            echo '::error::Ashkelon source validation failed. A previously verified partition is retained only through its original validity window.'
+            exit 1
+          fi
+      - name: Record the regional pointer and bounded usage
+        if: always() && !cancelled()
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$MEZOL_RELEASE_PUBLISHER_KEY" =~ ^[0-9a-f]{64}$ ]]
+          printf 'header = "Authorization: Bearer %s"\n' "$MEZOL_RELEASE_PUBLISHER_KEY" |
+            curl --config - --fail --silent --show-error --max-time 15 https://mezol-retailer-data.meniviner.workers.dev/v2/status |
+            jq -c '{current,previous,usage,limits}'
   rollback:
     if: github.event_name == 'workflow_dispatch' && (inputs.operation == 'rollback' || inputs.operation == 'regional-rollback')
     runs-on: ubuntu-latest
