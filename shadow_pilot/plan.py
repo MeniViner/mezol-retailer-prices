@@ -5,7 +5,7 @@ from hashlib import sha256
 import re
 from zoneinfo import ZoneInfo
 
-from audit import strict_json
+from audit import stamp, strict_json
 
 CHAIN = 'bina:goodpharm'
 GLN = '7290058197699'
@@ -48,6 +48,7 @@ class Plan:
     baseline: dict
     limits: dict
     slots: tuple
+    restart: dict | None = None
 
     @classmethod
     def read(cls, path):
@@ -86,4 +87,12 @@ class Plan:
                 local = datetime.combine(day, hour, ZONE)
                 start = instant(local)
                 slots.append(Slot(local.strftime('%Y%m%d-%H%M'), start, start+timedelta(hours=1), day.isoformat()))
-        return cls(sha256(payload).hexdigest(), baseline, limits, tuple(slots))
+        restart = data.get('restart')
+        if 'restart' in data:
+            if (not isinstance(restart, dict) or not stamp(restart.get('created_at'))
+                    or stamp(restart['created_at']) >= slots[0].start
+                    or not re.fullmatch('[a-f0-9]{40}', str(restart.get('implementation_head')))
+                    or any(not re.fullmatch('[a-f0-9]{64}', str(restart.get(key)))
+                           for key in ('prior_plan_sha256', 'prior_status_sha256'))):
+                raise ValueError('Invalid prospective restart binding')
+        return cls(sha256(payload).hexdigest(), baseline, limits, tuple(slots), restart)

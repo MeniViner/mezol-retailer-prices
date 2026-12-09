@@ -12,7 +12,8 @@ import sys
 from tempfile import NamedTemporaryFile
 from time import monotonic, perf_counter, process_time
 
-from audit import strict_json
+from audit import stamp, strict_json
+from observation_bridge import digest
 from audit_collect import encoded
 from object_storage.__main__ import repository
 from object_storage.backends import Conflict, StorageError
@@ -110,7 +111,11 @@ def load_receipts(paths, plan):
         path = paths.receipt(slot)
         if path.exists():
             record = read(path)
-            if record['slot_id'] != slot.id or record['plan_sha256'] != plan.digest:
+            if (any(record.get(k) != v for k, v in slot.fields().items())
+                    or record['plan_sha256'] != plan.digest or record['baseline_heads'] != plan.baseline
+                    or record.get('run_id') != f'goodpharm-970-{slot.id}'):
+                raise Rejected('slot_receipt_binding_mismatch')
+            if plan.restart and record.get('implementation_head') != plan.restart['implementation_head']:
                 raise Rejected('slot_receipt_binding_mismatch')
             records[slot.id] = record
     return records
@@ -287,7 +292,7 @@ def run_slot(paths, plan, slot, head, clock, fetch, opener, incremental, history
         report['coverage'].update(observed_stores=1, fresh_stores=int(status=='fresh'), source_products=products)
         if collected['reference_price'] is None:
             report['reference'].update(status='missing', expected_total_cents=None)
-        if status not in {'fresh', 'aging'}:
+        if source > fetched or status not in {'fresh', 'aging'}:
             raise Rejected('source_too_old_or_future')
         if prior:
             old = prior['source']
@@ -364,6 +369,9 @@ def record_miss(paths, slot, plan, head, clock):
 def run_due(paths, plan, head, *, clock=clock_now, fetch=capture, opener=open_repo, incremental=None, history=None):
     records = load_receipts(paths, plan)
     now = instant(clock())
+    for slot in plan.slots:
+        if slot.id in records:
+            validate_result(slot, records[slot.id], now)
     if not any(
         records.get(slot.id, {}).get('status') in PENDING or slot.id not in records and now >= slot.start
         for slot in plan.slots
@@ -397,12 +405,44 @@ def run_due(paths, plan, head, *, clock=clock_now, fetch=capture, opener=open_re
         return {'status': 'recorded' if events else 'no_due', 'events': events}
 
 
+def validate_result(slot, record, now):
+    """Recheck receipt semantics before counting a published reference as evidence."""
+    if record['status'] not in {'observed', 'degraded'}:
+        return
+    source, reference = record['source'], record['reference']
+    started, fetched, finalized = (stamp(value) for value in (
+        record['started_at'], source['fetched_at'], record['finalized_at']))
+    effective = stamp(source['effective_at'])
+    recorded = stamp(record['recorded_at'])
+    finished = stamp(record.get('finished_at'))
+    recovered = stamp(record.get('recovered_at'))
+    if (not started or not fetched or not finalized or not effective
+            or not recorded or not slot.start <= started <= recorded <= fetched < slot.deadline
+            or not fetched <= finalized <= now
+            or (recovered is None and finished != finalized)
+            or (recovered is not None and (finished is not None or not fetched <= recovered <= finalized))
+            or effective > fetched or record['release_id'] != record['candidate_release_id']
+            or not digest(record['release_id']) or source['provenance'] != 'retailer'
+            or not all(digest(source.get(k)) for k in ('raw_sha256', 'shard_sha256', 'official_sha256'))):
+        raise Rejected('invalid_observation_receipt')
+    expected = 'fresh' if record['status'] == 'observed' else 'aging'
+    price = reference['source_price_cents']
+    if (freshness(source['effective_at'], fetched) != expected or source['freshness'] != expected
+            or record['coverage']['fresh_stores'] != int(expected == 'fresh')
+            or reference['status'] != 'matched' or reference['barcode'] != BARCODE
+            or reference['quantity'] != QUANTITY or type(price) is not int or price <= 0
+            or reference['served_total_cents'] != price*QUANTITY):
+        raise Rejected('invalid_reference_receipt')
+
+
 def summarize(paths, plan, clock):
     records = load_receipts(paths, plan)
     now = instant(clock())
     slots = []
     for slot in plan.slots:
         record = records.get(slot.id)
+        if record:
+            validate_result(slot, record, now)
         missing = 'future' if now < slot.start else 'due' if now < slot.deadline else 'expired_unrecorded'
         slots.append({**slot.fields(), 'status': record['status'] if record else missing,
                       'release_id': record.get('release_id') if record else None})
@@ -431,7 +471,13 @@ def summarize(paths, plan, clock):
             projected = observed + max(0, len(plan.slots)-len(terminal))*per_attempt
             forecasts[metric] = {'used': observed, 'limit': limit,
                                  'projected_end_fraction': round(projected/limit, 4)}
+    expired = sum(s['status']=='expired_unrecorded' for s in slots)
+    failed = sum(s['status'] in {'missed','failed','interrupted','retained','degraded'} for s in slots)
     return {'status': 'read_only', 'plan_sha256': plan.digest, 'storage_config': str(paths.config),
+            'checked_at': iso(now), 'expired_unrecorded': expired,
+            'prospective_restart_needed': bool(expired or failed),
+            'all_slots_observed_fresh': longest == 14 and len(valid) == 28,
+            'fresh_reference_slots': sum(r['status']=='observed' for r in valid),
             'slots_expected': len(plan.slots), 'terminal_slots': len(terminal),
             'successful_reference_slots': len(valid), 'slot_error_rate': (len(measured)-len(valid))/len(measured) if measured else None,
             'missed_slots': sum(row['status']=='missed' for row in terminal),

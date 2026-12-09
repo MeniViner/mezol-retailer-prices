@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from audit import directory_rows, stamp, strict_json
-from audit_identity import gln_checksum, split_key
+from audit_identity import gln_checksum, metadata_text, split_key
 from incremental.model import gtin, instant
 from object_storage.backends import sha256
 
@@ -57,6 +57,17 @@ class Sources:
             raise ValueError("Expected audit v1.0.0")
         if instant(self.registry["generated_at"]) != instant(self.health["generated_at"]):
             raise ValueError("Audit health and identity must describe one snapshot")
+        for alias, claim in self.registry["aliases"].items():
+            if claim.get("status") != "verified":
+                continue
+            # Old v1 registries may have accepted identical placeholder strings.
+            # Reject the whole registry, including direct reads of the bound target.
+            row = self.registry["stores"].get(alias, {})
+            source, _, number = split_key(alias)
+            other, _, other_number = split_key(claim["target"])
+            if (source != other or number != other_number or not metadata_text(row.get("address"))
+                    or not metadata_text(row.get("name"))):
+                raise ValueError("Alias needs a new audit with verified branch metadata")
         self.thresholds = self.health["thresholds"]
         if (not 0 < self.thresholds["fresh_hours"] <= self.thresholds["stale_hours"]
                 or not 0 <= self.thresholds["future_tolerance_minutes"]):

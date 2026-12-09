@@ -2,21 +2,56 @@
 
 התוכנית קובעת סניף גוד פארם 0/970, ‏28 מועדים, ברקוד `3014260283254` וכמות 2. שעון התוכנית הוא `Asia/Jerusalem` עם מועדים ב־09:15 וב־19:15 וחלון איחור של 60 דקות. הקוד מקבל רק קלט מקומי מוכר ופועל על צאצא של ראש H שמופיע בתוכנית. הצ׳אט המתאם אחראי להפעלה במועדים.
 
-## פקודות
+## בדיקה לפני הפעלה מחודשת
+
+הפקודות להלן מיועדות לעותק נקי של המועמד החדש. השאירו את התזמון הקודם מושהה. בעל השחרור בוחר חלון חדש רק אחרי בדיקת הרשאות, תקציב וזמינות המחשב. אין לשנות את התוכנית הקודמת או להעתיק ממנה מועדים ליומן החדש.
 
 ```sh
-cd '/Users/meni/.codex/worktrees/mezol-pilot-shadow/mezol-retailer-prices'
-MEZOL_PILOT_ROOT='/Users/meni/Library/Application Support/MeZol/shadow/2026-12-08'
-MEZOL_PILOT_PY="$MEZOL_PILOT_ROOT/tools/venv/bin/python"
+OLD="$HOME/Library/Application Support/MeZol/shadow/2026-12-08"
+PY="$OLD/tools/venv/bin/python"
+"$PY" -m shadow_pilot preflight --plan "$OLD/pilot-plan.json" --state-dir "$OLD/runtime"
+"$PY" -m shadow_pilot propose --plan "$OLD/pilot-plan.json" --state-dir "$OLD/runtime"
+```
 
-"$MEZOL_PILOT_PY" -m shadow_pilot preflight \
-  --plan "$MEZOL_PILOT_ROOT/pilot-plan.json" --state-dir "$MEZOL_PILOT_ROOT/runtime"
+שתי הפעולות קוראות בלבד. `expired_unrecorded` הוא מספר החלונות שחלפו בלי רישום. `missed_slots` סופר החמצות שנרשמו בזמן הפעלת המפעיל. `fresh_reference_slots` סופר הורדות ישירות מהחלון המתאים עם מחירים טריים ובדיקת סל תקינה. `all_slots_observed_fresh` מצריך 14 ימים מלאים. צילום פתיחה, שחזור, מחיר ישן והעתקה בין חלונות אינם משלימים תצפית. היווצרות יומן חדש אינה מפעילה תזמון.
 
-"$MEZOL_PILOT_PY" -m shadow_pilot run-due \
-  --plan "$MEZOL_PILOT_ROOT/pilot-plan.json" --state-dir "$MEZOL_PILOT_ROOT/runtime"
+אחרי בחירת יום פתיחה עתידי בשעון ישראל, הגדירו `FIRST` בפורמט YYYY-MM-DD ו־`REVIEW` כתיקייה פרטית עם הרשאת איסוף ושמירה. התיקייה החדשה חייבת להיות פנויה. ההכנה משמרת את סיכום החלון הקודם ואת טביעת הקובץ שלו ומצמידה את הקוד לראש Git המדויק.
 
-"$MEZOL_PILOT_PY" -m shadow_pilot status \
-  --plan "$MEZOL_PILOT_ROOT/pilot-plan.json" --state-dir "$MEZOL_PILOT_ROOT/runtime"
+```sh
+NEW="$(dirname "$OLD")/${FIRST:?Set a future date}"
+"$PY" -m shadow_pilot propose --plan "$OLD/pilot-plan.json" --state-dir "$OLD/runtime" \
+  --first-date "$FIRST" --destination "$NEW"
+"$PY" -m shadow_pilot preflight --plan "$NEW/pilot-plan.json" --state-dir "$NEW/runtime"
+```
+
+רק לאחר אישור בעל השחרור, שמרו את ערך `plan_sha256` שאושר ב־`APPROVED`. בהפעלת התזמון הקיים החליפו את נתיבי המפעיל והתוכנית בקריאה הבאה. השאירו מפעיל יחיד והפסיקו אותו בתום החלון. הסרת הרשאה חוסמת את הקריאה הבאה. מגבלת כל 28 החלונות יחד היא לכל היותר 896 בקשות ו־560,000,000 בתי הורדה עם תקרות ברירת המחדל. מכסת האובייקטים המקומית נפרדת.
+
+```sh
+"$PY" -m shadow_pilot run-due --plan "$NEW/pilot-plan.json" --state-dir "$NEW/runtime" \
+  --approved-plan-sha256 "${APPROVED:?Owner approval required}" --review-dir "${REVIEW:?Private review required}"
+```
+
+## בדיקת מקורות וסניפים
+
+`source_gate.py` מבצע בדיקה מקומית ומחזיר קוד יציאה 2 כשהראיות חסרות. הוא בודק רשימת סניפים מוגדרת בלבד. חזרו על `--store` לכל סניף מבוקש. `SNAPSHOT` מכיל את קובצי [הביקורת](../audit/CONTRACT.md) לרבות Stores רשמי. `CANDIDATE` הוא הפלט המקומי של `reliability.py`. ההשוואה מאמתת את גרסת המועמד, קובצי המחירים והתצפיות. בהיעדר מועמד אפשר לבדוק את קובצי הסניפים המקומיים של הצילום בעזרת `--observations FILE` במקום `--candidate`. הבדיקה אינה מפרסמת נתונים.
+
+```sh
+"$PY" source_gate.py --snapshot "$SNAPSHOT" --candidate "$CANDIDATE" \
+  --review-dir "$REVIEW" --store 'bina:goodpharm|0|970'
+"$PY" source_recovery.py --sample "$OLDER_SAMPLE" --sample "$NEWER_SAMPLE"
+```
+
+תנאי השער כוללים התאמה חד־משמעית ל־Stores שנבדק ב־14 הימים האחרונים, סניף פיזי עם מזהה ייחודי, שני ימי איסוף ישיר מוצלחים לפי שעון ישראל ב־14 הימים האחרונים, מחיר בן עד 24 שעות במועד האיסוף ובבדיקה האחרונה, והורדה עדכנית המתאימה בדיוק לחתימת הסניף. כתובת כמו `unknown` אינה הוכחת זהות. כיסוי פיזי ארצי נשאר בלתי ידוע גם כשכל הסניפים שנבחרו עברו.
+
+בעל הנתונים שומר מחוץ למאגר קובץ פרטי `$REVIEW/review.json` עם `schema_version` מספרי 1, רשומת `inventory` ומילון `grants` לפי מזהה מקור. כל רשומה דורשת `authority`, `reference`, `reviewer`, `decision` בערך `approved`, שלושה זמני ISO עם אזור זמן `valid_from`, `reviewed_at`, `valid_until` ו־`proof_sha256` של המסמך המקורי שנשמר ב־`$REVIEW/proofs/<sha256>`. תקרת מסמך היא 8 MB. הבדיקה מאמתת שלמות, תוקף והיקף של אישור המפעיל. את סמכות הגורם המאשר ומשמעות המסמך בודקים בנפרד.
+
+- במלאי נדרשים `complete: true`, חותמת `as_of` ומילון `stores` המכיל בדיוק את המפתחות שנבחרו. כל ערך מכיל `gln`, `physical_id` ייחודי ו־`status` בערך `open_physical`.
+- בהיתר נדרשים `source_id`, `gln`, `provider` בערך `retailer`, וכן `stores` כרשימת מפתחות או `all_stores` אם האישור כולל את כל המקור. רשימת `uses` כוללת רק שימושים שנבדקו. שער ההפצה דורש `collect`, `cache`, `display` ו־`redistribute`. פיילוט המעקב דורש רק איסוף ושמירה. משיכה חוזרת של קובץ יחיד דורשת איסוף. [דוגמה סינתטית למבנה ובדיקות שלילה](../../tests/test_source_gate.py).
+
+לאחר אישור גישה וזמינות הקובץ אפשר להפעיל בדיקה יחידה לפורטל המוגדר. הגדירו את `STORE` כמפתח סניף מלא ואת `DAY` כיום המקור. אין מעבר לסניף אחר או לתאריך אחר. הבדיקה מוגבלת לששת מקורות הכשל, עד שמונה בקשות, 8 MB, ריווח של 1.5 שניות, 12 שניות לבקשה וחלון קבלה של 60 שניות. היא מפסיקה במקרה של חסימה ואינה עוקפת הרשאות. ל־KT דרוש קובץ עם שורות שמישות ולסיטי מרקט הצהרת בסיס מכירה תקפה.
+
+```sh
+"$PY" source_recovery.py --retry-store "$STORE" --source-date "$DAY" --review-dir "$REVIEW"
 ```
 
 `status` ו־`preflight` קוראים בלבד. `preflight` גם קורא את סל ה־bootstrap המקומי כשהוא זמין. `run-due` כותב JSON יחיד ל־stdout. `busy` מציין שמחזיק נעילה כבר עובד, ו־`no_due` שאין פעולה. `recorded` כולל מערך אירועים וסטטוס סופי לכל מועד שעובד. `blocked` מחזיר קוד יציאה 2 ודורש בדיקת מצב. קוד 0 מציין שהפקודה הסתיימה, כולל מועד שסומן `missed`, `retained` או `failed`; יש לקרוא את סטטוס האירוע.
@@ -42,6 +77,6 @@ MEZOL_PILOT_PY="$MEZOL_PILOT_ROOT/tools/venv/bin/python"
 **ימים 8–14.** בסביבה הסינתטית לפרסם שני מחירים, להחזיק קורא F מהגרסה הראשונה, לאמת שקורא חדש רואה את השנייה ולבצע rollback מול הראש הצפוי. את תרגיל חזרת האפליקציה לפידים לבצע מול שרת הבדיקה של H עם דגל המוצר כבוי. שני חשבונות ושני מכשירים דורשים תשתית וחשבונות בדיקה שאושרו בנפרד. אין לשנות ידנית את המצב או את מנגנון הבעלות של D בזמן שהמפעיל המקומי מחזיק את הנעילה.
 
 ```sh
-"$MEZOL_PILOT_PY" -m pytest tests/test_shadow_pilot.py -q
-"$MEZOL_PILOT_PY" -m pytest -q
+"$PY" -m pytest tests/test_shadow_pilot.py -q
+"$PY" -m pytest -q
 ```

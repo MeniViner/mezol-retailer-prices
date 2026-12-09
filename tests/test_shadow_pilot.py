@@ -482,3 +482,69 @@ def test_large_product_count_drop_remains_explicit(rig, monkeypatch):
     assert worse['failure_code'] == 'coverage_drop_over_5_percent'
     assert worse['status'] == 'retained' and worse['release_id'] == good['release_id']
     assert runner.summarize(rig.paths, rig.plan, rig.clock)['coverage_drop_slots'] == 1
+
+
+def test_proposal_preserves_old_evidence_and_never_schedules(rig, tmp_path):
+    from shadow_pilot.restart import propose
+    previous = rig.file.read_bytes()
+    rig.clock.now = rig.plan.slots[2].deadline
+    result = propose(rig.file, rig.paths, rig.plan, HEAD, rig.clock)
+    assert result['status']=='proposal' and result['prior_expired_unrecorded']==3
+    assert not result['scheduler_activated'] and result['prior_terminal_slots']==0
+    assert not rig.paths.runtime.exists() and rig.file.read_bytes()==previous
+    assert result['window_request_cap']==896 and result['window_download_byte_cap']==560_000_000
+    with pytest.raises(ValueError, match='future'):
+        propose(rig.file, rig.paths, rig.plan, HEAD, rig.clock, first_date=rig.plan.slots[0].start.date())
+    with pytest.raises(ValueError, match='outside'):
+        propose(rig.file, rig.paths, rig.plan, HEAD, rig.clock, destination=tmp_path/'sneaky')
+
+
+def test_prepared_window_requires_approved_hash_code_review_and_untampered_record(rig, tmp_path):
+    from shadow_pilot.restart import authorize, propose
+    from test_source_gate import review
+    previous = tmp_path/'previous'
+    previous.mkdir()
+    rig.file = rig.file.rename(previous/'pilot-plan.json')
+    rig.paths = runner.Paths(previous/'runtime')
+    rig.clock.now = rig.plan.slots[2].deadline
+    target = tmp_path/'next'
+    result = propose(rig.file, rig.paths, rig.plan, HEAD, rig.clock, destination=target)
+    candidate = target/'pilot-plan.json'
+    plan = Plan.read(candidate)
+    assert result['status']=='prepared_inactive' and result['plan_sha256']==plan.digest
+    assert len(plan.slots)==28 and plan.slots[0].start > rig.clock()
+    paths = runner.Paths(target/'runtime')
+    assert not paths.runtime.exists() and not rig.paths.runtime.exists()
+    with pytest.raises(FileExistsError):
+        propose(rig.file, rig.paths, rig.plan, HEAD, rig.clock, destination=target)
+    directory, _ = review(tmp_path, now=rig.clock())
+    def check(head=HEAD, token=plan.digest, evidence=directory):
+        authorize(plan, candidate, paths, head, rig.clock, token, evidence)
+    check()
+    for kwargs in ({'token':None},{'head':'c'*40},{'evidence':None}):
+        with pytest.raises(ValueError):
+            check(**kwargs)
+    (target/'prior-status.json').write_bytes(b'{}')
+    with pytest.raises(ValueError, match='preserved status'):
+        check()
+
+
+@pytest.mark.parametrize('tamper', ['window', 'quote', 'references', 'future', 'source', 'wrong_release', 'start_after_fetch', 'finish_before_fetch'])
+def test_tampered_results_never_count_toward_observations(rig, monkeypatch, tamper):
+    fetch, _ = fake_collect(monkeypatch, rig.clock)
+    report = event(rig, fetch=fetch)
+    slot = rig.plan.slots[0]
+    assert runner.summarize(rig.paths,rig.plan,rig.clock)['fresh_reference_slots']==1
+    if tamper=='start_after_fetch': report['recorded_at']=iso(rig.clock()+timedelta(minutes=1))
+    if tamper=='finish_before_fetch': report['finished_at']=iso(slot.start)
+    if tamper=='window': report['source']['fetched_at']=iso(slot.deadline)
+    if tamper=='quote': report['reference']['served_total_cents']+=1
+    if tamper=='references': report['reference']['barcode']='0'*13
+    if tamper=='future': report['finalized_at']=iso(rig.clock()+timedelta(hours=1))
+    if tamper=='source': report['source']['provenance']='archive'
+    if tamper=='wrong_release': report['release_id']='c'*64
+    runner.save(rig.paths.receipt(slot),report)
+    with pytest.raises(collector.Rejected):
+        runner.summarize(rig.paths,rig.plan,rig.clock)
+    with pytest.raises(collector.Rejected):
+        execute(rig, fetch=lambda *_: pytest.fail('corrupt earlier receipt admitted collection'))

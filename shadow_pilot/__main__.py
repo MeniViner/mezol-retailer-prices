@@ -1,10 +1,12 @@
 """Run due MeZol shadow slots locally or inspect them without writing."""
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 import subprocess
 
 from .pipeline import verify_bootstrap
+from .restart import authorize, propose
 from .plan import Plan
 from .runner import Paths, clock_now, error_code, run_due, summarize
 
@@ -31,11 +33,17 @@ def emit(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest='command', required=True)
-    for name in ('run-due', 'status', 'preflight'):
+    for name in ('run-due', 'status', 'preflight', 'propose'):
         command = modes.add_parser(name)
         command.add_argument('--plan', type=Path, required=True)
         command.add_argument('--state-dir', type=Path, required=True)
-        if name != 'status':
+        if name == 'propose':
+            command.add_argument('--first-date', type=date.fromisoformat, help='Default tomorrow in Israel')
+            command.add_argument('--destination', type=Path, help='Only prepare a new inactive window in an unused directory')
+        if name == 'run-due':
+            command.add_argument('--approved-plan-sha256')
+            command.add_argument('--review-dir', type=Path)
+        if name in ('run-due', 'preflight'):
             command.add_argument('--incremental-dir', type=Path)
             command.add_argument('--history-dir', type=Path)
     args = parser.parse_args()
@@ -49,6 +57,12 @@ def main():
         history = getattr(args, 'history_dir', None)
         if history and not incremental or any(path and not path.is_dir() for path in (incremental, history)):
             raise ValueError('C history requires a readable incremental snapshot directory')
+        if args.command == 'propose':
+            if git['dirty'] and args.destination:
+                raise ValueError('Preparing an inactive plan requires a clean Git revision')
+            emit(propose(args.plan, paths, plan, git['head'], clock_now,
+                         first_date=args.first_date, destination=args.destination))
+            return 0
         if args.command != 'run-due':
             summary = summarize(paths, plan, clock_now)
             summary.update(worktree=git, incremental_supplied=incremental is not None,
@@ -66,6 +80,7 @@ def main():
         if git['dirty']:
             emit({'status': 'blocked', 'failure_code': 'dirty_worktree', 'head': git['head']})
             return 2
+        authorize(plan, args.plan, paths, git['head'], clock_now, args.approved_plan_sha256, args.review_dir)
         result = run_due(paths, plan, git['head'], incremental=incremental, history=history)
         emit(result)
         return 2 if result['status'] == 'blocked' else 0

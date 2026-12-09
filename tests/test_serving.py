@@ -73,7 +73,7 @@ class ServingTest(unittest.TestCase):
             "schema_version": "1.0.0", "generated_at": NOW,
             "stores": {
                 KEY: audited(STORE), OTHER_KEY: audited(OTHER), EMPTY_KEY: audited(EMPTY),
-                UNRESOLVED: audited(None), ALIAS: audited(OTHER),
+                UNRESOLVED: audited(None), ALIAS: dict(audited(OTHER), address="Test Street 8"),
             },
             "aliases": {ALIAS: {"status": "verified", "target": OTHER_KEY}},
         }
@@ -111,6 +111,14 @@ class ServingTest(unittest.TestCase):
             "promotion_baseline_at": "2026-12-07T03:00:00Z",
         }
         save(self.c_path, self.c_doc)
+
+    def test_legacy_placeholder_alias_cannot_reach_regional_build(self):
+        path = self.audit / "identity-registry.json"
+        registry = load(path)
+        registry["stores"][ALIAS]["address"] = "unknown"
+        save(path, registry)
+        with self.assertRaisesRegex(ValueError, "Alias needs a new audit"):
+            Sources(self.audit, pages=self.pages)
 
     def pages_add(self, key, num, ident, published, rows):
         doc = {"key": key, "gln": GLN, "stamp": "2026-12-03 10:00:00", "file": f"PriceFull-{num}.gz",
