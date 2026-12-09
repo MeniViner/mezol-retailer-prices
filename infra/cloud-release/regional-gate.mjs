@@ -191,7 +191,10 @@ export async function regionalRelease(request, routed, storage, bucket) {
       if (!current) return releaseResponse(404);
       if (request.headers.get('if-none-match') === etag(current))
         return releaseResponse(304, null, { etag: etag(current) });
-      return releaseResponse(200, current.raw, { ...json, etag: etag(current) });
+      return releaseResponse(200, current.raw, {
+        ...json, etag: etag(current),
+        'content-length': String(new TextEncoder().encode(current.raw).byteLength),
+      });
     case 'status':
       return releaseResponse(200, JSON.stringify({
         current: current?.id ?? null, previous: previous?.id ?? null, pending: pending?.id ?? null,
