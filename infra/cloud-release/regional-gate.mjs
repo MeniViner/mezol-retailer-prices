@@ -1,5 +1,6 @@
 const digest = /^[a-f0-9]{64}$/;
 const region = /^[a-z][a-z0-9-]{0,39}$/;
+const partitionId = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)--([0-9]{13})(?:-(0|[1-9][0-9]*)-(0|[1-9][0-9]*))?$/;
 const iso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const archives = 8;
 const slots = 3 * archives;
@@ -55,7 +56,12 @@ function parseManifest(body) {
       !doc.regions || typeof doc.regions !== 'object' || Array.isArray(doc.regions)) return null;
   const entries = Object.entries(doc.regions).sort(([a], [b]) => a.localeCompare(b, 'en'));
   if (!entries.length || entries.length > archives ||
-      entries.some(([name, value]) => !region.test(name) || !validArchive(value)) ||
+      entries.some(([name, value]) => {
+        const partition = partitionId.exec(name);
+        return !region.test(name) || !validArchive(value) || (name.includes('--') &&
+          (!partition || Object.hasOwn(doc.regions, partition[1]) ||
+            (partition[3] && Object.hasOwn(doc.regions, partition[1] + '--' + partition[2]))));
+      }) ||
       entries.reduce((sum, [, value]) => sum + value.bytes, 0) > maxReleaseBytes) return null;
   return { raw, entries };
 }
@@ -91,9 +97,11 @@ export function regionalRoute(method, path) {
   if (method === 'POST' && path === '/v2/rollback') return { operation: 'rollback', publisher: true };
   const parts = path.split('/');
   if (parts[1] !== 'v2') return null;
+  if (method === 'GET' && parts[2] === 'manifest' && parts.length === 4 && digest.test(parts[3]))
+    return { operation: 'retained-manifest', id: parts[3], publisher: true };
   if (method === 'GET' && parts[2] === 'region' && parts.length === 5 &&
       digest.test(parts[3]) && region.test(parts[4])) {
-    return { operation: 'download', id: parts[3], region: parts[4], reader: true };
+    return { operation: 'download', id: parts[3], region: parts[4], reader: true, publisher: true };
   }
   if (method === 'PUT' && parts[2] === 'staging' && parts.length === 5 &&
       digest.test(parts[3]) && region.test(parts[4])) {
@@ -192,19 +200,25 @@ async function confirm(release, bucket, budget) {
   return null;
 }
 
+function manifestResponse(snapshot, request) {
+  if (!snapshot) return releaseResponse(404);
+  if (request.headers.get('if-none-match') === etag(snapshot))
+    return releaseResponse(304, null, { etag: etag(snapshot) });
+  return releaseResponse(200, snapshot.raw, {
+    ...json, etag: etag(snapshot),
+    'content-length': String(new TextEncoder().encode(snapshot.raw).byteLength),
+  });
+}
+
 export async function regionalRelease(request, routed, storage, bucket) {
   const state = await storage.get(stateKey) ?? { current: null, previous: null, pending: null };
   const { current, previous, pending } = state;
   const budget = await dailyBudget(storage);
   switch (routed.operation) {
     case 'manifest':
-      if (!current) return releaseResponse(404);
-      if (request.headers.get('if-none-match') === etag(current))
-        return releaseResponse(304, null, { etag: etag(current) });
-      return releaseResponse(200, current.raw, {
-        ...json, etag: etag(current),
-        'content-length': String(new TextEncoder().encode(current.raw).byteLength),
-      });
+      return manifestResponse(current, request);
+    case 'retained-manifest':
+      return manifestResponse([current, previous].find(item => item?.id === routed.id), request);
     case 'status':
       return releaseResponse(200, JSON.stringify({
         current: current?.id ?? null, previous: previous?.id ?? null, pending: pending?.id ?? null,

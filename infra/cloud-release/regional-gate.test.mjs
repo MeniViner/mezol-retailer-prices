@@ -152,3 +152,43 @@ test('a retained checksum cannot be relabelled as a different region or fresher 
   })).status, 422);
   assert.equal((await request('GET', '/v2/manifest')).headers.get('etag'), tag(release.id));
 });
+
+test('an independent source can revert without rewinding another source', async () => {
+  const { request, operations } = harness();
+  const shufersal = 'ashkelon--7290027600007';
+  const carrefour = 'ashkelon--7290055700007';
+  const first = manifest({ [shufersal]: 's1', [carrefour]: 'c1' });
+  await begin(request, first, 'empty');
+  await upload(request, first, shufersal);
+  await upload(request, first, carrefour);
+  await request('POST', '/v2/commit/' + first.id);
+  const next = manifest({ [shufersal]: 's2', [carrefour]: 'c2' });
+  assert.deepEqual(await begin(request, next, first.id), [shufersal, carrefour]);
+  await upload(request, next, shufersal);
+  await upload(request, next, carrefour);
+  await request('POST', '/v2/commit/' + next.id);
+
+  const lookup = '/v2/manifest/' + first.id;
+  assert.equal(regionalRoute('GET', lookup).reader, undefined);
+  assert.equal((await request('GET', lookup)).headers.get('etag'), tag(first.id));
+  const newest = manifest({ [shufersal]: 's2', [carrefour]: 'c1' });
+  assert.deepEqual(await begin(request, newest, next.id), []);
+  assert.equal((await request('POST', '/v2/commit/' + newest.id)).status, 201);
+  assert.equal(operations.put, 4);
+  assert.equal(await (await request('GET', '/v2/region/' + newest.id + '/' + shufersal)).text(), 's2');
+  assert.equal(await (await request('GET', '/v2/region/' + newest.id + '/' + carrefour)).text(), 'c1');
+  assert.equal((await request('GET', lookup)).status, 404);
+});
+
+test('a market cannot publish overlapping legacy and retailer archives', async () => {
+  const { request } = harness();
+  for (const data of [
+    { ashkelon: 'legacy', 'ashkelon--7290055700007': 'source' },
+    { 'ashkelon--unrecognized': 'source' },
+  ]) {
+    const release = manifest(data);
+    assert.equal((await request('PUT', '/v2/staging', {
+      body: release.body, headers: { 'if-match': tag('empty') },
+    })).status, 400);
+  }
+});
