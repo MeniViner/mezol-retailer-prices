@@ -1,0 +1,38 @@
+name: Refresh restricted MeZol retailer API
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '40 6,16 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: mezol-retailer-api-release-v1
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: mezol-cloud-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ vars.MEZOL_CLOUD_RELEASE_READER_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: {python-version: '3.12'}
+      - name: Require the exact reviewed reader and install dependencies
+        env:
+          READER_SHA: ${{ vars.MEZOL_CLOUD_RELEASE_READER_SHA }}
+        run: |
+          [[ "$READER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$READER_SHA"
+          python -m pip install -r requirements-audit.txt
+      - name: Validate, atomically publish, and confirm the real release
+        env:
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          export PYTHONPATH=.
+          bundle="$(mktemp -d)"
+          python infra/cloud-release/collect.py "$bundle" > "$bundle/result.json"
+          python infra/cloud-release/publish.py "$bundle" "$bundle/result.json"
