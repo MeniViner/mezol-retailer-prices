@@ -71,6 +71,30 @@ class StorageContract:
         self.assertEqual(self.repo.store.attempts["class_a"], count)
         self.assertEqual(self.repo.publish(files, apply=True), repeat)
 
+    def test_serving_cursor_rechecks_pointer_budget_and_periodic_manifest_integrity(self):
+        first = self.publish(b"first")
+        ticks = [100]
+        current = self.repo.serving_cursor(clock=lambda: ticks[0])
+        self.assertEqual(current().id, first)
+        reads = self.repo.store.attempts["class_b"]
+        self.assertEqual(current().id, first)
+        self.assertEqual(self.repo.store.attempts["class_b"] - reads, 1)
+        second = self.publish(b"second")
+        self.assertEqual(current().id, second)
+        key = self.repo._manifest(second)
+        record = self.backend.get(key, 8000000)
+        self.backend.put(key, b"corrupt", record[1])
+        ticks[0] += 30
+        with self.assertRaises(IntegrityError):
+            current()
+        # Restore the exact bytes to the disposable store, then exercise rollback.
+        self.backend.put(key, record[0], self.backend.get(key, 8000000)[1])
+        self.repo.rollback(second)
+        self.assertEqual(current().id, first)
+        (self.work / "STOP").touch()
+        with self.assertRaises(StorageError):
+            current()
+
     def test_interrupted_stage_preserves_both_roots(self):
         first = self.publish(b"first")
         second = self.publish(b"second")
