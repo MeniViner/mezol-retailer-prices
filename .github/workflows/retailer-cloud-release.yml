@@ -13,6 +13,7 @@ jobs:
     if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    environment: mezol-cloud-release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
