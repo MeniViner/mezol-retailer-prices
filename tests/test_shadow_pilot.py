@@ -561,3 +561,150 @@ def test_tampered_results_never_count_toward_observations(rig, monkeypatch, tamp
         runner.summarize(rig.paths,rig.plan,rig.clock)
     with pytest.raises(collector.Rejected):
         execute(rig, fetch=lambda *_: pytest.fail('corrupt earlier receipt admitted collection'))
+
+
+@pytest.fixture
+def private_git(tmp_path):
+    from shadow_pilot.cloud import git
+
+    remote = tmp_path/'private-state.git'
+    git(tmp_path, 'init', '--bare', '--initial-branch=main', str(remote))
+
+    def clone(name):
+        path = tmp_path/name
+        git(tmp_path, 'clone', '--depth=1', remote.as_uri(), str(path))
+        return path
+
+    def publish_inputs(path):
+        git(path, 'add', '.')
+        git(path, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+            'commit', '-m', 'Synthetic pilot inputs')
+        git(path, 'push', 'origin', 'HEAD:refs/heads/main')
+
+    seed = clone('seed')
+    (seed/'README.md').write_text('synthetic private state\n')
+    publish_inputs(seed)
+    return SimpleNamespace(seed=seed, clone=clone, publish_inputs=publish_inputs)
+
+
+def cloud_paths(checkout):
+    from shadow_pilot.cloud import GitCheckpoint
+
+    runtime = checkout/'runtime'
+    return runner.Paths(runtime, GitCheckpoint(checkout, runtime/runner.EXECUTOR, lambda _: None))
+
+
+def test_private_git_checkpoint_prevents_duplicate_fetch_from_stale_clone(rig, private_git, monkeypatch):
+    primary = cloud_paths(private_git.clone('primary'))
+    stale = cloud_paths(private_git.clone('stale'))
+    fetch, _ = fake_collect(monkeypatch, rig.clock)
+    completed = runner.run_due(primary, rig.plan, HEAD, clock=rig.clock, fetch=fetch)['events'][0]
+    assert completed['status'] == 'observed'
+
+    def no_fetch(*_):
+        pytest.fail('stale Git checkout started a second retailer request')
+
+    with pytest.raises(runner.CheckpointError):
+        runner.run_due(stale, rig.plan, HEAD, clock=rig.clock, fetch=no_fetch)
+
+    restored = cloud_paths(private_git.clone('restored'))
+    assert not restored.config.exists()
+    assert not restored.scratch(rig.plan.slots[0]).exists()
+    repo = runner.open_repo(restored)
+    assert repo.open_release(serving=False).id == completed['release_id']
+    assert repo.store.budget.usage()['class_a'] >= completed['storage']['usage_rolling_32_utc_days']['class_a']
+    assert runner.run_due(restored, rig.plan, HEAD, clock=rig.clock, fetch=no_fetch)['status'] == 'no_due'
+
+
+def test_private_git_recovers_prepared_slot_and_preserves_previous_release(rig, private_git, monkeypatch):
+    paths = cloud_paths(private_git.clone('first-runner'))
+    fetch, _ = fake_collect(monkeypatch, rig.clock)
+    good = runner.run_due(paths, rig.plan, HEAD, clock=rig.clock, fetch=fetch)['events'][0]
+    assert good['status'] == 'observed'
+
+    rig.clock.now = rig.plan.slots[1].start+timedelta(minutes=3)
+    next_paths = cloud_paths(private_git.clone('second-runner'))
+    fetch, _ = fake_collect(monkeypatch, rig.clock, prices=('11.70',))
+
+    def interrupt_after_durable_prepare(report):
+        next_paths.checkpoint(report)
+        if report['status'] == 'prepared':
+            raise runner.CheckpointError('Runner lost the prepared push confirmation')
+
+    with pytest.raises(runner.CheckpointError):
+        runner.run_due(runner.Paths(next_paths.runtime, interrupt_after_durable_prepare),
+                       rig.plan, HEAD, clock=rig.clock, fetch=fetch)
+    restored = cloud_paths(private_git.clone('recovery-runner'))
+    assert runner.read(restored.receipt(rig.plan.slots[1]))['status'] == 'prepared'
+
+    def no_fetch(*_):
+        pytest.fail('recovery must reconcile the original claim without refetching')
+
+    result = runner.run_due(restored, rig.plan, HEAD, clock=rig.clock, fetch=no_fetch)['events'][0]
+    assert result['status'] == 'interrupted' and result['release_id'] == good['release_id']
+    assert result['finished_at'] is None
+    final = cloud_paths(private_git.clone('post-recovery'))
+    assert runner.read(final.receipt(rig.plan.slots[1])) == result
+
+
+def test_slot_never_contacts_source_after_checkpoint_passes_deadline(rig):
+    slot = rig.plan.slots[0]
+
+    def pass_deadline(report):
+        if report['status'] == 'running':
+            rig.clock.now = slot.deadline
+
+    rig.paths = runner.Paths(rig.paths.runtime, pass_deadline)
+    result = event(rig, fetch=lambda *_: pytest.fail('claim checkpoint exhausted the collection window'))
+    assert result['status'] == 'failed'
+    assert result['failure_code'] == 'collection_window_closed_before_network'
+    assert result['network']['requests'] == 0
+
+
+def test_cloud_preflight_is_read_only_and_batches_expired_slots(rig, private_git, tmp_path, monkeypatch):
+    from shadow_pilot import cloud
+    from shadow_pilot.restart import propose
+    from test_source_gate import review
+
+    prior = tmp_path/'prior'
+    prior.mkdir()
+    rig.file = rig.file.rename(prior/'pilot-plan.json')
+    seed = private_git.seed
+    proposal = propose(rig.file, runner.Paths(prior/'runtime'), rig.plan, HEAD,
+                       rig.clock, destination=tmp_path/'prepared')
+    digest = proposal['plan_sha256']
+    windows = seed/'windows'
+    windows.mkdir()
+    prepared = (tmp_path/'prepared').rename(windows/digest)
+    source_review, doc = review(tmp_path, now=rig.clock())
+    doc['grants'][CHAIN]['valid_until'] = (rig.clock()+timedelta(days=30)).isoformat()
+    (source_review/'review.json').write_bytes(encoded(doc))
+    source_review.rename(prepared/'review')
+    private_git.publish_inputs(seed)
+
+    state = private_git.clone('cloud-runner')
+    monkeypatch.setattr(cloud, 'require_private', lambda _: None)
+    monkeypatch.setattr(cloud, 'worktree', lambda _: {'dirty':False, 'head':HEAD})
+    plan = Plan.read(prepared/'pilot-plan.json')
+    args = SimpleNamespace(state_repo=state, approved_digest=digest, reader_sha=HEAD,
+                           stop_after=plan.slots[-1].deadline.astimezone(ZONE).date()+timedelta(days=1),
+                           mode='preflight')
+
+    preflight = cloud.run(args, rig.clock)
+    assert preflight == {'status':'preflight', 'planned':28, 'terminal':0, 'fresh':0,
+                         'missed':0, 'expired_unrecorded':0}
+    assert not (state/'windows'/digest/'runtime').exists()
+
+    args.mode = 'run-due'
+    rig.clock.now = plan.slots[-1].deadline
+    result = cloud.run(args, rig.clock)
+    assert result['status'] == 'recorded' and result['outcomes'] == ['missed']*28
+    post = private_git.clone('after-sweep')
+    head = cloud.git(post, 'show', '-s', '--format=%s', 'HEAD').stdout.strip()
+    assert head == f'Shadow {plan.slots[-1].id} missed [skip ci]'
+    assert len(list((post/'windows'/digest/'runtime'/runner.EXECUTOR/'slots').glob('*.json'))) == 28
+    assert not (post/'windows'/digest/'runtime'/runner.EXECUTOR/'object-storage').exists()
+
+    args.state_repo = post
+    rig.clock.now = plan.slots[-1].deadline+timedelta(days=2)
+    assert cloud.run(args, rig.clock) == {'status':'stopped'}

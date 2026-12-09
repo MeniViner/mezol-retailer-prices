@@ -1,4 +1,5 @@
 """Durable slot journal, local-only publication and compact operating metrics."""
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -59,9 +60,14 @@ def save(path, value):
         temporary.unlink(missing_ok=True)
 
 
+class CheckpointError(RuntimeError):
+    """The durable journal could not confirm the current transition."""
+
+
 @dataclass(frozen=True)
 class Paths:
     runtime: Path
+    checkpoint: Callable[[dict], None] | None = None
 
     @property
     def root(self):
@@ -73,6 +79,11 @@ class Paths:
 
     def receipt(self, slot):
         return self.root/'slots'/f'{slot.id}.json'
+
+    def save_receipt(self, slot, report):
+        save(self.receipt(slot), report)
+        if self.checkpoint is not None:
+            self.checkpoint(report)
 
     def scratch(self, slot):
         return self.root/'work'/slot.id
@@ -191,7 +202,7 @@ def finish(paths, slot, report, state, info, clock, *, status, error=None):
         'freshness': freshness(info['source']['effective_at'], clock()),
         'products': info['products'],
     }
-    save(paths.receipt(slot), report)
+    paths.save_receipt(slot, report)
     if paths.scratch(slot).is_dir():
         shutil.rmtree(paths.scratch(slot))
     return report
@@ -246,10 +257,11 @@ def run_slot(paths, plan, slot, head, clock, fetch, opener, incremental, history
     report.update(status='running', started_at=iso(started_at), timings_ms={},
                   delay_seconds=round((started_at-slot.start).total_seconds(), 3),
                   promotion_coverage={'kind': 'not_observed', 'rules': None, 'history_loaded': False})
-    save(paths.receipt(slot), report)
+    paths.save_receipt(slot, report)
     work = paths.scratch(slot)
     work.mkdir(mode=0o700)
-    budget = SlotBudget(plan.limits, monotonic()+min(120, (slot.deadline-started_at).total_seconds()))
+    remaining = (slot.deadline-instant(clock())).total_seconds()
+    budget = SlotBudget(plan.limits, monotonic()+min(120, remaining))
     repo = None
     state, prior, snapshot = {}, None, None
     committed = False
@@ -272,6 +284,8 @@ def run_slot(paths, plan, slot, head, clock, fetch, opener, incremental, history
                 raise Conflict('Bootstrap writer needs recovery')
             prior = active_metadata(repo, state, plan)
 
+        if instant(clock()) >= slot.deadline:
+            raise Rejected('collection_window_closed_before_network')
         phase = perf_counter()
         try:
             collected = fetch(budget, clock)
@@ -312,7 +326,7 @@ def run_slot(paths, plan, slot, head, clock, fetch, opener, incremental, history
                       publication_plan={k: trial[k] for k in ('admission_peak_bytes', 'new_payload_bytes',
                                                              'remaining_class_a_if_applied', 'candidate_verification_reads')})
         record_metrics(report, budget, starting_cpu, started)
-        save(paths.receipt(slot), report)
+        paths.save_receipt(slot, report)
         published = repo.publish(files, apply=True, expected_current=expected)
         if published['release'] != trial['release']:
             raise Rejected('candidate_changed_after_prepare')
@@ -325,6 +339,8 @@ def run_slot(paths, plan, slot, head, clock, fetch, opener, incremental, history
         if state['current'] != published['release']:
             raise Conflict('Published pointer changed outside the slot runner')
         prior = active_metadata(repo, state, plan)
+    except CheckpointError:
+        raise
     except Exception as exc:
         error = error_code(exc)
         if repo is not None:
@@ -334,7 +350,7 @@ def run_slot(paths, plan, slot, head, clock, fetch, opener, incremental, history
                 if state['owner']:
                     # Defer reconciliation to the next acquired lease. No second
                     # collector receives the slot while its first claim exists.
-                    save(paths.receipt(slot), {**report, 'failure_code': error})
+                    paths.save_receipt(slot, {**report, 'failure_code': error})
                     return {**report, 'status': 'blocked', 'failure_code': error}
                 prior = active_metadata(repo, state, plan)
                 committed = bool(prior and prior['slot_id'] == slot.id
@@ -362,7 +378,7 @@ def record_metrics(report, budget, cpu, start):
 def record_miss(paths, slot, plan, head, clock):
     report = base_record(slot, plan, head, clock)
     report.update(status='missed', failure_code='grace_expired_without_claim', release_id=None, served=None)
-    save(paths.receipt(slot), report)
+    paths.save_receipt(slot, report)
     return report
 
 
