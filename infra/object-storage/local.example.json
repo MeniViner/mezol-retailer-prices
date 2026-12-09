@@ -1,0 +1,8 @@
+{
+  "backend": "local",
+  "namespace": "city-market-shadow",
+  "runtime_dir": "~/.cache/mezol-object-storage/city-market-local",
+  "retention_days": 7,
+  "orphan_days": 2,
+  "limits": {"storage_bytes": 200000000, "class_a": 10000, "class_b": 50000, "serving_reads": 5000}
+}
