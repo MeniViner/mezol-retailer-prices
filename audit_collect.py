@@ -11,6 +11,7 @@ import sys
 import time
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 BASE = 'https://meniviner.github.io/mezol-retailer-prices/'
 DIRECTORY = 'https://meniviner.github.io/mezol-ashkelon-feed/national-directory.json'
@@ -43,7 +44,7 @@ def official_one(chain, config, *, parent_budget=None):
     from israeli_prices import FileType, StoresFile, get_adapter, parse
     result = {'source_id': chain, 'observed_at': utcnow(), 'portal': config['portal'],
               'status': 'unavailable', 'stores': [], 'error': None}
-    if not config.get('adapter') and chain != 'citymarket:citymarket':
+    if not config.get('adapter') and chain not in ('citymarket:citymarket', 'kt:kt'):
         result.update(status='unsupported', error='no_configured_library_adapter')
         return result
     budget = Budget(requests=8, bytes_limit=LIMIT, interval=1.1, parent=parent_budget,
@@ -54,12 +55,18 @@ def official_one(chain, config, *, parent_budget=None):
         result['stage'] = 'listing'
         if chain == 'citymarket:citymarket':
             from portal_lists import citymarket_registry
-            from zoneinfo import ZoneInfo
-            ref = None
+            filename = None
             raw = citymarket_registry(client, datetime.now(ZoneInfo('Asia/Jerusalem')).date())
+        elif chain == 'kt:kt':
+            from portal_lists import kt_registry
+            now = datetime.now(ZoneInfo('Asia/Jerusalem')).replace(tzinfo=None)
+            filename, url = kt_registry(client, config['expected_gln'], now)
+            result['stage'] = 'download'
+            raw = client.get(url).raise_for_status().content
         else:
             adapter = get_adapter(config['adapter'], client=AdapterClient(client))
             ref = adapter.latest(FileType.STORES)
+            filename = ref.name
             result['stage'] = 'download'
             raw = adapter.download(ref)
         # Bound decompression before passing XML to the library parser.
@@ -75,7 +82,7 @@ def official_one(chain, config, *, parent_budget=None):
             raise ValueError('empty_or_non_stores_file')
         if config.get('expected_gln') and parsed.chain_id != config['expected_gln']:
             raise ValueError('registry_gln_mismatch')
-        result.update(status='available', file=ref.name if ref else None, source_sha256=hashlib.sha256(raw).hexdigest(),
+        result.update(status='available', file=filename, source_sha256=hashlib.sha256(raw).hexdigest(),
                       gln=parsed.chain_id, source_timestamp=parsed.last_updated.isoformat() if parsed.last_updated else None,
                       stores=[s.model_dump() for s in parsed.stores])
     except Exception as exc:
