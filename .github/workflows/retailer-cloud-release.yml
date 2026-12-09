@@ -1,6 +1,16 @@
 name: Refresh restricted MeZol retailer API
 on:
   workflow_dispatch:
+    inputs:
+      operation:
+        description: Publish a validated release or switch to the retained previous release
+        type: choice
+        options: [publish, rollback]
+        default: publish
+      expected_current:
+        description: Full active release ID required for rollback
+        type: string
+        required: false
   schedule:
     - cron: '40 6,16 * * *'
 permissions:
@@ -10,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
-    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true'
+    if: vars.MEZOL_CLOUD_RELEASE_ENABLED == 'true' && inputs.operation != 'rollback'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: mezol-cloud-release
@@ -36,3 +46,27 @@ jobs:
           bundle="$(mktemp -d)"
           python infra/cloud-release/collect.py "$bundle" > "$bundle/result.json"
           python infra/cloud-release/publish.py "$bundle" "$bundle/result.json"
+  rollback:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: mezol-cloud-release
+    steps:
+      - name: Verify and swap the previous retailer release
+        env:
+          EXPECTED_CURRENT: ${{ inputs.expected_current }}
+          MEZOL_RELEASE_PUBLISHER_KEY: ${{ secrets.MEZOL_RELEASE_PUBLISHER_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_CURRENT" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$MEZOL_RELEASE_PUBLISHER_KEY" =~ ^[0-9a-f]{64}$ ]]
+          origin=https://mezol-retailer-data.meniviner.workers.dev
+          auth="Authorization: Bearer $MEZOL_RELEASE_PUBLISHER_KEY"
+          before="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/v1/status")"
+          previous="$(jq -er --arg active "$EXPECTED_CURRENT" 'select(.current.id == $active) | .previous.id | select(test("^[a-f0-9]{64}$"))' <<<"$before")"
+          curl --fail --silent --show-error --max-time 15 -X POST -H "$auth" \
+            -H "If-Match: \"$EXPECTED_CURRENT\"" "$origin/v1/rollback"
+          after="$(curl --fail --silent --show-error --max-time 15 -H "$auth" "$origin/v1/status")"
+          jq -e --arg active "$previous" --arg previous "$EXPECTED_CURRENT" \
+            '.current.id == $active and .previous.id == $previous' <<<"$after" >/dev/null
+          echo "Confirmed active retailer release $previous"
