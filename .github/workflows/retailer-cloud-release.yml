@@ -14,7 +14,7 @@ on:
       source:
         description: Source to collect in a partition-publish dispatch
         type: choice
-        options: [all, shufersal, carrefour, shuk-hayir, rami-levy, osher-ad]
+        options: [all, shufersal, carrefour, shuk-hayir, rami-levy, osher-ad, shufersal-tel-aviv]
         default: all
       partition:
         description: Exact partition to restore in a partition-rollback dispatch

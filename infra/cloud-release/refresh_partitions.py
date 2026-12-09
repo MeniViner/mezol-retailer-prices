@@ -24,6 +24,7 @@ SOURCES = {
     'shuk-hayir': ('bina:shuk-hayir', 'ashkelon--7290058148776', True),
     'rami-levy': ('cerberus:ramilevi', 'ashkelon--7290058140886', False),
     'osher-ad': ('cerberus:osherad', 'ashkelon--7290103152017', False),
+    'shufersal-tel-aviv': ('shufersal:shufersal', 'tel-aviv--7290027600007', False),
 }
 ALLOWED_FAILURES = {
     'transport', 'http_status', 'server_error', 'access_denied', 'rate_limited',
@@ -54,7 +55,8 @@ def verified_active(headers, connect=HTTPSConnection):
 def collect(name, location, release, current, headers):
     source, partition, supports_witness = SOURCES[name]
     prior = current.get(partition)
-    command = [sys.executable, str(COLLECTOR), str(location), '--source', source]
+    market = partition.split('--', 1)[0]
+    command = [sys.executable, str(COLLECTOR), str(location), '--source', source, '--region', market]
     if supports_witness and prior:
         # A verified historic package witness is optional. It can affect exact
         # matching, never the admission of independently reported prices.
