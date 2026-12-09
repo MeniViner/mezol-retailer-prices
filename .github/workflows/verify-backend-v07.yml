@@ -1,0 +1,26 @@
+name: Reader and release safety
+on:
+  pull_request:
+    branches: [codex/mezol-data-engine-integration, main]
+permissions:
+  contents: read
+jobs:
+  offline-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Run offline suites without collection, schedule, publishing or deployment
+        run: |
+          python -m pip install -r requirements-audit.txt -r infra/object-storage/requirements-test.txt pytest==9.0.2
+          python -m pytest -q -p no:cacheprovider
+          node --test watchdog/watchdog.test.mjs
