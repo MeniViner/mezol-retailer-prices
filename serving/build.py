@@ -12,7 +12,7 @@ from object_storage.releases import encode
 
 from .discovery import search_words
 from .model import (BUCKETS, MANIFEST, REGION, bucket, catalog_path, comparable_price, history_path,
-                    identify, packed, price_basis, price_path, promo_path, store_path)
+                    identify, packed, price_basis, price_path, promo_bucket, promo_path, promo_shard_path, store_path)
 from .sources import scope_key
 
 DDL = """
@@ -98,16 +98,22 @@ def offer(record, kind, promos):
     return result
 
 
-def write_store(root, db, sources, region, store, key, clock):
+def write_store(root, db, sources, region, store, key, clock, *, compact_search):
     identity = sources.identity(key)
     snapshot = sources.store(key)
     promotions = sorted(snapshot.promotions, key=lambda record: record["key"])
     by_item, unattributed = promotion_links(promotions)
     if promotions:
-        write(root, promo_path(region, store), packed({
-            "records": {entry["key"]: entry for entry in promotions},
-            "unattributed": [entry["key"] for entry in unattributed],
-        }))
+        metadata = {"unattributed": [entry["key"] for entry in unattributed]}
+        if compact_search:
+            shards = defaultdict(dict)
+            for entry in promotions:
+                shards[promo_bucket(entry["key"])][entry["key"]] = entry
+            for index, records in sorted(shards.items()):
+                write(root, promo_shard_path(region, store, index), packed(records))
+        else:
+            metadata["records"] = {entry["key"]: entry for entry in promotions}
+        write(root, promo_path(region, store), packed(metadata))
     for record in (*snapshot.prices, *snapshot.promotions):
         if snapshot.kind == "incremental" and instant(record["observed_at"]) > clock:
             raise ValueError(f"Incremental input is newer than the serving snapshot for {key}")
@@ -147,6 +153,7 @@ def write_store(root, db, sources, region, store, key, clock):
         "unattributed_promotions": len(unattributed),
         "history_coverage": ("export_available" if snapshot.kind == "incremental" and sources.paths[3]
                              else "not_loaded"),
+        **({"promotion_index": "store-bucket-v1"} if promotions and compact_search else {}),
     }
 
 
@@ -252,7 +259,8 @@ def build(sources, regions, output, *, as_of, compact_search=False):
                 covered.update(resolved)
                 stores = {}
                 for store, key in resolved.items():
-                    row = write_store(root, db, sources, region, store, key, clock)
+                    row = write_store(root, db, sources, region, store, key, clock,
+                                      compact_search=compact_search)
                     stores[store] = row
                     if row["history_coverage"] == "export_available":
                         history_scope[key] = (region, store, row["gln"])

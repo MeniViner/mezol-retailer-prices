@@ -13,7 +13,8 @@ from object_storage.backends import IntegrityError, MAX_OBJECT
 
 from .discovery import alternatives, page, rank, search_words
 from .model import (BUCKETS, MANIFEST, PRODUCT, barcode, bucket, catalog_path, decimal_string,
-                    history_path, identify, inflate, number, price_path, promo_path, rounded, store_path)
+                    history_path, identify, inflate, number, price_path, promo_bucket, promo_path, promo_shard_path,
+                    rounded, store_path)
 
 MAX_LINES = 50
 MAX_STORES = 64
@@ -496,8 +497,7 @@ class Engine:
         promo_records = {}
         for region, keys in groups.items():
             for store in sorted(promo_ids.keys() & set(keys)):
-                records = self._read(promo_path(region, store), required=True)["records"]
-                promo_records[store] = {ident: records[ident] for ident in promo_ids[store]}
+                promo_records[store] = self._promotion_records(region, store, stores[store], promo_ids[store])
         result = []
         for ident, quantity, unit in request:
             product = products.get(ident)
@@ -553,13 +553,28 @@ class Engine:
                               history_coverage={sid: row["history_coverage"] for sid, row in stores.items()},
                               stores=stores, unresolved_stores=quarantine)
 
+    def _promotion_records(self, region, store_id, store, ids, *, legacy_data=None):
+        if store.get("promotion_index") == "store-bucket-v1":
+            groups = defaultdict(list)
+            for ident in ids:
+                groups[promo_bucket(ident)].append(ident)
+            result = {}
+            for index, pending in groups.items():
+                rows = self._read(promo_shard_path(region, store_id, index), required=True)
+                result.update((ident, rows[ident]) for ident in pending)
+            return result
+        data = legacy_data if legacy_data is not None else self._read(promo_path(region, store_id), required=True)
+        return {ident: data["records"][ident] for ident in ids}
+
     def unattributed_promotions(self, region, store_id):
         groups, stores, _ = self._regions([region], [store_id])
         store = stores[store_id]
         records = []
         if store["unattributed_promotions"]:
-            data = self._read(promo_path(next(iter(groups)), store_id), required=True)
-            records = [data["records"][ident] for ident in data["unattributed"]]
+            [selected] = groups
+            data = self._read(promo_path(selected, store_id), required=True)
+            matched = self._promotion_records(selected, store_id, store, data["unattributed"], legacy_data=data)
+            records = [matched[ident] for ident in data["unattributed"]]
         return self._response(store=store, records=records)
 
     def execute(self, request):
