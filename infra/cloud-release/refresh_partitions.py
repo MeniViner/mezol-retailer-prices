@@ -205,6 +205,20 @@ def write_shadow_manifest(path, result):
         draft.replace(path)
 
 
+def refresh_exit(result, *, scheduled):
+    status = result['refresh_status']
+    if status != 'partial' or not scheduled:
+        return {'complete': 0, 'failed': 1, 'partial': 2}[status]
+    outcomes = result['outcomes'].values()
+    if (result['publication'] not in ('committed', 'unchanged')
+            or not DIGEST.fullmatch(result['release_id'])
+            or not any(row['status'] == 'verified' for row in outcomes)
+            or not any(row['status'] in ('unavailable', 'held_newer') for row in outcomes)):
+        return 2
+    print('::warning title=Partial retailer refresh::Some sources failed. Check the release report before retrying.')
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', default='all', choices=['all', *SOURCES])
@@ -216,7 +230,7 @@ def main():
     print(json.dumps(result, sort_keys=True), flush=True)
     if args.shadow_manifest is not None:
         write_shadow_manifest(args.shadow_manifest, result)
-    return {'complete': 0, 'failed': 1, 'partial': 2}[result['refresh_status']]
+    return refresh_exit(result, scheduled=os.environ.get('GITHUB_EVENT_NAME') == 'schedule')
 
 
 if __name__ == '__main__':

@@ -267,20 +267,14 @@ def test_rollback_is_selective_and_cannot_restore_expired_or_missing_predecessor
         publisher.publish([], KEY, rollback_partition=CARREFOUR, clock=CLOCK, **options)
 
 
-@pytest.mark.parametrize('status,valid,expected', [(0, True, 0), (1, True, 1), (2, False, 2), (2, True, 0)])
-def test_scheduler_partial_exit(status, valid, expected):
-    import subprocess
-    from textwrap import dedent
-
-    workflow = (SCRIPTS.parents[1] / '.github/workflows/retailer-cloud-release.yml').read_text()
-    block = workflow.split('          report=$(mktemp)', 1)[1].split('      - name:', 1)[0]
-    report = json.dumps({'refresh_status': 'partial', 'publication': 'committed', 'release_id': KEY,
-                         'outcomes': {'a': {'status': 'verified'}, 'b': {'status': 'failed'}}})
-    stub = f"""set -euo pipefail
-    arguments=(--source all)
-    python() {{ echo '{report if valid else ""}'; return {status}; }}
-    report=$(mktemp)
-    """
-    run = subprocess.run(['bash', '-c', stub + dedent(block)], capture_output=True, text=True)
-    assert run.returncode == expected, run.stderr
-    assert ('::warning' in run.stdout) == (status == 2 and valid)
+@pytest.mark.parametrize('status,scheduled,expected', [
+    ('complete', True, 0), ('failed', True, 1), ('partial', False, 2), ('partial', True, 0)])
+def test_scheduler_partial_exit(modules, capsys, status, scheduled, expected):
+    runner, _ = modules
+    report = {'refresh_status': status, 'publication': 'committed', 'release_id': KEY,
+              'outcomes': {'a': {'status': 'verified'}, 'b': {'status': 'unavailable'}}}
+    assert runner.refresh_exit(report, scheduled=scheduled) == expected
+    assert ('::warning' in capsys.readouterr().out) == (scheduled and status == 'partial')
+    if scheduled and status == 'partial':
+        for bad in [{'release_id': 'invalid'}, {'publication': 'invalid'}, {'outcomes': {}}]:
+            assert runner.refresh_exit(report | bad, scheduled=True) == 2

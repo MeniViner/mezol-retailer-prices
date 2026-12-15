@@ -32,7 +32,7 @@ Run the final command only from the protected publisher context with its configu
 
 ## Independent refresh status and provenance
 
-`refresh_partitions.py` reports publication and collection separately. Exit 0 means all attempted sources passed. Exit 2 means at least one succeeded and at least one failed or was held because its source baseline was older. The healthy candidates commit before that exit. Exit 1 covers an unsuccessful refresh, including a failed release gate. Check the JSON `publication` and `release_id` before retrying a partial refresh.
+`refresh_partitions.py` reports publication and collection separately. For manual runs exit 0 means all attempted sources passed. Scheduled GitHub runs also return 0 with a warning for a verified partial refresh and retain the partial JSON status. Exit 2 means at least one succeeded and at least one failed or was held because its source baseline was older. The healthy candidates commit before that exit. Exit 1 covers an unsuccessful refresh, including a failed release gate. Check the JSON `publication` and `release_id` before retrying a partial refresh.
 
 The active v2 manifest still consists of `schema` and `regions`. The JSON run report carries the proposed `partition_provenance_v1` object. During an authorized refresh, `--shadow-manifest PATH` also saves a local v2 envelope containing the object for compatibility testing. The object has its own `schema_version` of 1 and binds to the existing release ID and checked time. Its release ID identifies the active manifest bytes, while the local fixture has its own distinct digest.
 
