@@ -20,7 +20,7 @@ def observation(source='shufersal:shufersal', qty='1', *, raw=None, name='טוו
                 maker='מרס', size='333'):
     return {'scope': [source, '7290027600007', '2', '14'],
             'value': {'product': {
-                'gtin': '05000159954219', 'weighted': False, 'quantity': size,
+                'gtin': '05000159954211', 'weighted': False, 'quantity': size,
                 'quantity_unit': 'גרם', 'name': name, 'manufacturer': maker,
                 'quantity_in_package': qty, 'quantity_in_package_raw': raw,
             }, 'price_cents': 2000},
@@ -140,3 +140,22 @@ def test_publisher_checks_region_layout_and_age(tmp_path):
         archive.writestr('../outside', b'test')
     with pytest.raises(ValueError, match='layout'):
         PUBLISHER['describe'](path, CLOCK)
+
+
+def test_invalid_barcode_and_mismatched_sku_do_not_prove_a_package():
+    for edits in ({'gtin': '05000159954219'}, {'retailer_item_code': '12345'}, {'item_type': '0'}):
+        author, candidate = observation(), unknown()
+        for row in (author, candidate):
+            row['value']['product'].update(edits)
+        assert REGIONAL['enrich'](candidate, REGIONAL['package_witnesses']([author])) is candidate
+
+
+def test_package_evidence_vetoes_conflicting_groups_in_either_input_order():
+    for conflicting in (observation(size='330'), observation(maker='אחר'), observation(qty='2'),
+                        observation(qty=None, raw='2×3')):
+        candidate = unknown()
+        for records in ([observation(), conflicting], [conflicting, observation()]):
+            assert REGIONAL['enrich'](candidate, REGIONAL['package_witnesses'](records)) is candidate
+    for name in ('טוויקס מיני מארז', 'טוויקס מיני 3x111'):
+        candidate = unknown(name=name)
+        assert REGIONAL['enrich'](candidate, REGIONAL['package_witnesses']([observation(name=name)])) is candidate

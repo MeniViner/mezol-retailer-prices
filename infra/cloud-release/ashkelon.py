@@ -228,7 +228,11 @@ def retailer_evidence(capture, clock, branches=BRANCHES, *, region=REGION, skip_
 
 def package_fingerprint(product):
     base = base_quantity(product)
-    if (not product['gtin'] or product['weighted'] is not False or base is None
+    code = product['gtin']
+    if (not code or barcode(code) != code or code.startswith(('2', '02', '002', '0002', '0000002'))
+            or product.get('item_type', '1') != '1'
+            or ('retailer_item_code' in product and barcode(product['retailer_item_code']) != code)
+            or product['weighted'] is not False or base is None
             or not metadata_text(product['name']) or not metadata_text(product['manufacturer'])):
         return None
     return product['gtin'], base, identity_text(product['name']), identity_text(product['manufacturer'])
@@ -236,13 +240,26 @@ def package_fingerprint(product):
 
 def package_witnesses(records):
     witnesses = defaultdict(dict)
+    observed, conflicts = {}, set()
     for record in records:
         product = record['value']['product']
         fingerprint = package_fingerprint(product)
         count = number(product['quantity_in_package'])
-        if fingerprint and count is not None and count % 1 == 0 and not product['quantity_in_package_raw']:
+        code = product['gtin']
+        if not code:
+            continue
+        # Group before joining. A third observation can contradict a seemingly
+        # exact pair even if it falls in a different name/size bucket.
+        if not fingerprint or observed.setdefault(code, fingerprint) != fingerprint:
+            conflicts.add(code)
+        if product['quantity_in_package'] is not None and count != 1:
+            conflicts.add(code)
+        if metadata_text(product.get('quantity_in_package_raw')):
+            conflicts.add(code)
+        if (fingerprint and count == 1 and not product['quantity_in_package_raw']
+                and not re.search(r'מארז|שישיי?ה|שלישיי?ה|רביעיי?ה|זוגייה|\d\s*[xX×*]\s*\d', product['name'])):
             witnesses[fingerprint].setdefault(count, []).append(record)
-    return witnesses
+    return {key: rows for key, rows in witnesses.items() if key[0] not in conflicts}
 
 
 def in_window(stamp, clock):
