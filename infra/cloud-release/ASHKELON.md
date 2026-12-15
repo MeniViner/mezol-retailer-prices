@@ -29,3 +29,13 @@ PYTHONPATH=. python infra/cloud-release/publish_regional.py OUT/ashkelon.zip OUT
 ```
 
 Run the final command only from the protected publisher context with its configured role. Existing fresh descriptors omitted from a publication are retained. The separately managed Good Pharm 970 shadow workflow and journal remain independent.
+
+## Independent refresh status and provenance
+
+`refresh_partitions.py` reports publication and collection separately. Exit 0 means all attempted sources passed. Exit 2 means at least one succeeded and at least one failed or was held because its source baseline was older. The healthy candidates commit before that exit. Exit 1 covers an unsuccessful refresh, including a failed release gate. Check the JSON `publication` and `release_id` before retrying a partial refresh.
+
+The active v2 manifest still consists of `schema` and `regions`. The JSON run report carries the proposed `partition_provenance_v1` object. During an authorized refresh, `--shadow-manifest PATH` also saves a local v2 envelope containing the object for compatibility testing. The object has its own `schema_version` of 1 and binds to the existing release ID and checked time. Its release ID identifies the active manifest bytes, while the local fixture has its own distinct digest.
+
+Partition entries record source ID, archive digest, source publication and archive generation, validity, attempt result, failure code, last verified direct PriceFull fetch, and history availability. Validity ends 48 hours after the effective archive's original price baseline, inclusive. A newer fetch can be recorded while an older candidate is held, without advancing the effective archive's baseline or validity. Unavailable partitions carry null evidence. Legacy archives, unattempted archives, and retained archives with unavailable evidence can have unknown history and no last direct success time. A loaded history with zero events is distinct from missing history. The publisher preserves the underlying archive bytes.
+
+The release gate keeps the active release and its immediate predecessor. A targeted rollback requires the exact active ID and an eligible predecessor for the selected partition. It restores that descriptor and archive, including their original timestamps and history, while leaving sibling partitions pinned. An absent or expired predecessor fails before staging. W02 must accept the old envelope and the shadow object on the pinned reader before any activation. A publisher downgrade can continue using the existing v2 manifest.
