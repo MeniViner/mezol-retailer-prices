@@ -129,7 +129,22 @@ def parse_manifest(content, expected=None):
         raise ValueError('Unexpected release gate manifest')
     # The publication wire format remains v2. Extra shadow metadata can never
     # supply archive descriptors or loosen the publication gate.
-    return digest, observed['regions']
+    regions = observed['regions']
+    if 'partition_provenance_v1' in observed:
+        proof = observed['partition_provenance_v1']
+        source = sha256(manifest_bytes(regions)).hexdigest()
+        if (not isinstance(proof, dict) or proof.get('schema_version') != 1
+                or proof.get('release_id') != source or not isinstance(proof.get('partitions'), dict)
+                or not regions.keys() <= proof['partitions'].keys()):
+            raise ValueError('Unbound partition provenance')
+        for name, row in proof['partitions'].items():
+            descriptor = regions.get(name, {})
+            if (not isinstance(row, dict) or row.get('archive_sha256') != descriptor.get('sha256')
+                    or row.get('generated_at') != descriptor.get('generated_at')
+                    or row.get('source_published_at') != descriptor.get('price_baseline_at')
+                    or (not descriptor and row.get('freshness') != 'missing')):
+                raise ValueError('Unbound partition provenance row')
+    return digest, regions
 
 
 def copy_partition(client, headers, release, partition, description, destination):

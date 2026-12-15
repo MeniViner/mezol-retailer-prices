@@ -184,6 +184,15 @@ def test_partial_commit_exposes_expired_retained_partition_without_renewing_it(
     assert publisher.parse_manifest(shadow.read_bytes())[1] == active['regions']
     assert publisher.parse_manifest(gate.active)[1] == active['regions']
 
+    for target, field in [(sidecar, 'release_id'), (rows[SHUF], 'archive_sha256'),
+                          (report['regions'][SHUF], 'resolved_stores')]:
+        original_value = target[field]
+        target[field] = '0' * 64
+        with pytest.raises(ValueError, match='Unbound'):
+            runner.write_shadow_manifest(shadow, report)
+        target[field] = original_value
+    assert json.loads(shadow.read_bytes()) == active | {'partition_provenance_v1': sidecar}
+
     # A subsequent successful collection clears the failure and leaves the sibling pinned.
     def recovered(_name, location, *_args):
         path = snapshot(location / 'recovered.zip', CARREFOUR, CLOCK - timedelta(hours=4), CLOCK, history=False)
@@ -256,3 +265,22 @@ def test_rollback_is_selective_and_cannot_restore_expired_or_missing_predecessor
     assert gate.archives[previous['sha256']] == prior.read_bytes()
     with pytest.raises(ValueError, match='active release changed'):
         publisher.publish([], KEY, rollback_partition=CARREFOUR, clock=CLOCK, **options)
+
+
+@pytest.mark.parametrize('status,valid,expected', [(0, True, 0), (1, True, 1), (2, False, 2), (2, True, 0)])
+def test_scheduler_partial_exit(status, valid, expected):
+    import subprocess
+    from textwrap import dedent
+
+    workflow = (SCRIPTS.parents[1] / '.github/workflows/retailer-cloud-release.yml').read_text()
+    block = workflow.split('          report=$(mktemp)', 1)[1].split('      - name:', 1)[0]
+    report = json.dumps({'refresh_status': 'partial', 'publication': 'committed', 'release_id': KEY,
+                         'outcomes': {'a': {'status': 'verified'}, 'b': {'status': 'failed'}}})
+    stub = f"""set -euo pipefail
+    arguments=(--source all)
+    python() {{ echo '{report if valid else ""}'; return {status}; }}
+    report=$(mktemp)
+    """
+    run = subprocess.run(['bash', '-c', stub + dedent(block)], capture_output=True, text=True)
+    assert run.returncode == expected, run.stderr
+    assert ('::warning' in run.stdout) == (status == 2 and valid)

@@ -165,7 +165,24 @@ jobs:
           if [[ "$SYNC_LEGACY_PHARMACY" == yes ]]; then
             arguments+=(--sync-good-pharm)
           fi
-          python infra/cloud-release/refresh_partitions.py "${arguments[@]}"
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          status=0
+          python infra/cloud-release/refresh_partitions.py "${arguments[@]}" > "$report" || status=$?
+          cat "$report"
+          if [[ "$status" == 2 ]]; then
+            # argparse errors also exit 2. Accept only a verified partial refresh.
+            tail -n 1 "$report" | jq -es '
+              length == 1 and (.[0] |
+              .refresh_status == "partial" and
+              (.publication == "committed" or .publication == "unchanged") and
+              (.release_id | test("^[a-f0-9]{64}$")) and
+              any(.outcomes[]; .status == "verified") and
+              any(.outcomes[]; .status != "verified"))' >/dev/null || exit 2
+            echo "::warning title=Partial retailer refresh::Some sources failed. Healthy partitions were processed. See release report before retrying."
+          else
+            exit "$status"
+          fi
       - name: Restore only the selected retailer partition
         if: inputs.operation == 'partition-rollback'
         env:

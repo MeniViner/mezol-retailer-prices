@@ -196,6 +196,9 @@ def refresh(selected, key, *, sync_good_pharm=False):
 def write_shadow_manifest(path, result):
     doc = {'schema': 2, 'regions': result['regions'],
            'partition_provenance_v1': result['partition_provenance_v1']}
+    if result['release_id'] != doc['partition_provenance_v1']['release_id']:
+        raise ValueError('Unbound partition provenance')
+    parse_manifest(json.dumps(doc).encode())
     with TemporaryDirectory(prefix='.mezol-provenance-', dir=path.parent) as temp:
         draft = Path(temp) / 'manifest.json'
         draft.write_text(json.dumps(doc, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
