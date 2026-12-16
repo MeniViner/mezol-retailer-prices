@@ -120,6 +120,33 @@ def manifest_bytes(regions):
                       separators=(',', ':'), sort_keys=True).encode()
 
 
+def parse_manifest(content, expected=None):
+    observed = strict_json(content)
+    digest = sha256(content).hexdigest()
+    if (not isinstance(observed, dict) or observed.get('schema') != 2
+            or not isinstance(observed.get('regions'), dict)
+            or (expected is not None and expected != digest)):
+        raise ValueError('Unexpected release gate manifest')
+    # The publication wire format remains v2. Extra shadow metadata can never
+    # supply archive descriptors or loosen the publication gate.
+    regions = observed['regions']
+    if 'partition_provenance_v1' in observed:
+        proof = observed['partition_provenance_v1']
+        source = sha256(manifest_bytes(regions)).hexdigest()
+        if (not isinstance(proof, dict) or proof.get('schema_version') != 1
+                or proof.get('release_id') != source or not isinstance(proof.get('partitions'), dict)
+                or not regions.keys() <= proof['partitions'].keys()):
+            raise ValueError('Unbound partition provenance')
+        for name, row in proof['partitions'].items():
+            descriptor = regions.get(name, {})
+            if (not isinstance(row, dict) or row.get('archive_sha256') != descriptor.get('sha256')
+                    or row.get('generated_at') != descriptor.get('generated_at')
+                    or row.get('source_published_at') != descriptor.get('price_baseline_at')
+                    or (not descriptor and row.get('freshness') != 'missing')):
+                raise ValueError('Unbound partition provenance row')
+    return digest, regions
+
+
 def copy_partition(client, headers, release, partition, description, destination):
     digest, length = description['sha256'], description['bytes']
     if (not DIGEST.fullmatch(release) or not WIRE_ID.fullmatch(partition)
@@ -160,14 +187,6 @@ def publish(paths, key, *, replace_legacy=None, rollback_partition=None, expecte
             raise ValueError('Oversized response from the release gate')
         return reply.status, content
 
-    def parse_release(content, expected=None):
-        observed = strict_json(content)
-        digest = sha256(content).hexdigest()
-        if observed.get('schema') != 2 or not isinstance(observed.get('regions'), dict) or (
-                expected is not None and expected != digest):
-            raise ValueError('Unexpected release gate manifest')
-        return digest, observed['regions']
-
     def old_store_set(release, market, description):
         with TemporaryDirectory() as scratch:
             file = Path(scratch) / 'legacy.zip'
@@ -179,7 +198,7 @@ def publish(paths, key, *, replace_legacy=None, rollback_partition=None, expecte
         status, content = request('GET', '/v2/manifest')
         previous = {}
         if status == 200:
-            base, previous = parse_release(content)
+            base, previous = parse_manifest(content)
         elif status == 404:
             base = 'empty'
         else:
@@ -219,10 +238,11 @@ def publish(paths, key, *, replace_legacy=None, rollback_partition=None, expecte
             status, older_manifest = request('GET', '/v2/manifest/' + older)
             if status != 200:
                 raise ValueError('Unable to verify the predecessor manifest')
-            _, older_regions = parse_release(older_manifest, older)
+            _, older_regions = parse_manifest(older_manifest, older)
             replacement = older_regions.get(rollback_partition)
             if (replacement is None or rollback_partition not in regions or
-                    not fresh(replacement['price_baseline_at'], clock)):
+                    not fresh(replacement['price_baseline_at'], clock) or
+                    not fresh(replacement['generated_at'], clock)):
                 raise ValueError('The partition has no eligible predecessor')
             regions[rollback_partition] = replacement
 

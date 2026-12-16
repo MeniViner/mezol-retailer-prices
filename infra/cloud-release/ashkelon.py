@@ -228,21 +228,70 @@ def retailer_evidence(capture, clock, branches=BRANCHES, *, region=REGION, skip_
 
 def package_fingerprint(product):
     base = base_quantity(product)
-    if (not product['gtin'] or product['weighted'] is not False or base is None
+    code = product['gtin']
+    if (not code or barcode(code) != code or code.startswith(('2', '02', '002', '0002', '0000002'))
+            or product.get('item_type', '1') != '1'
+            or ('retailer_item_code' in product and barcode(product['retailer_item_code']) != code)
+            or product['weighted'] is not False or base is None
             or not metadata_text(product['name']) or not metadata_text(product['manufacturer'])):
         return None
     return product['gtin'], base, identity_text(product['name']), identity_text(product['manufacturer'])
 
 
-def package_witnesses(records):
+# Manufacturer catalogue checks are opt-in for offline paired replays.
+# Only the literal trade description and its maker-suffixed spelling are
+# supported. These are NOT package counts or replacements for source fields.
+# https://soglowek.co.il/מוצר/קבנוס-ונקניק-שלם/קבנוס/קבנוס-מעודן-135-גרם/
+# https://soglowek.co.il/מוצר/קבנוס-ונקניק-שלם/קבנוס/קבנוס-פפרוני-135-גרם/
+CATALOGUE_CHECKS = {
+    '07290012227912': ('זוגלובק', 'קבנוס מעודן', 135),
+    '07290109581101': ('זוגלובק', 'קבנוס פפרוני', 135),
+}
+
+
+def confirmed_trade_description(product, fingerprint):
+    if not fingerprint or fingerprint[0] not in CATALOGUE_CHECKS:
+        return None
+    code, (unit, mass), title, maker = fingerprint
+    brand, trade, grams = CATALOGUE_CHECKS[code]
+    if (maker != brand or unit != 'kg' or mass * 1000 != grams
+            or title not in (f'{trade} {grams} גרם', f'{trade} {brand}')
+            or identity_text(product.get('description') or '') != title
+            or product.get('item_type') != '1'
+            or barcode(product.get('retailer_item_code')) != code):
+        return None
+    return (code, unit, mass, trade, maker)
+
+
+def package_witnesses(records, *, reviewed=False):
     witnesses = defaultdict(dict)
+    observed, conflicts = {}, set()
     for record in records:
         product = record['value']['product']
         fingerprint = package_fingerprint(product)
         count = number(product['quantity_in_package'])
-        if fingerprint and count is not None and count % 1 == 0 and not product['quantity_in_package_raw']:
+        code = product['gtin']
+        if not code:
+            continue
+        # Group before joining. A third observation can contradict a seemingly
+        # exact pair even if it falls in a different name/size bucket.
+        # The supplemental evidence only checks contradictions across the
+        # whole group. Actual joins still require byte-for-byte equal
+        # package_fingerprint keys, including the unmodified title.
+        comparison = fingerprint
+        if reviewed and code in CATALOGUE_CHECKS:
+            comparison = confirmed_trade_description(product, fingerprint)
+        if not comparison or observed.setdefault(code, comparison) != comparison:
+            conflicts.add(code)
+        if product['quantity_in_package'] is not None and count != 1:
+            conflicts.add(code)
+        if metadata_text(product.get('quantity_in_package_raw')):
+            conflicts.add(code)
+        if (fingerprint and count == 1 and not product['quantity_in_package_raw']
+                and not re.search(r'מארז|שישיי?ה|שלישיי?ה|רביעיי?ה|זוגייה|\d\s*[xX×*]\s*\d', product['name'])):
             witnesses[fingerprint].setdefault(count, []).append(record)
-    return witnesses
+    return {key: rows for key, rows in witnesses.items() if key[0] not in conflicts
+            and (not reviewed or key[0] in CATALOGUE_CHECKS)}
 
 
 def in_window(stamp, clock):
@@ -363,7 +412,24 @@ def enrich(record, witnesses, *, retained=None):
             'provenance': dict(record['provenance'], package_evidence=evidence)}
 
 
-def assemble(capture, destination, clock, *, source=None, region=REGION, witness_capture=None, prior=None):
+REPLAY_SOURCES = ('shufersal:shufersal', 'cerberus:ramilevi', 'cerberus:osherad', 'carrefour:carrefour')
+
+
+def checked_replay_rows(capture, source, clock):
+    required = {(other, sub, store) for other in REPLAY_SOURCES if other != source
+                for sub, store in PARTITIONS[other]}
+    for record in capture_witnesses(capture, source, clock):
+        other, _, sub, store = record['scope']
+        required.discard((other, sub, store))
+        yield record
+    if required:
+        raise ValueError('Incomplete cross-retailer review evidence')
+
+
+def assemble(capture, destination, clock, *, source=None, region=REGION, witness_capture=None, prior=None, reviewed=False):
+    if reviewed and (source not in REPLAY_SOURCES or region != REGION or prior is not None
+                     or capture != witness_capture):
+        raise ValueError('Reviewed local replay requires one shared original capture')
     branches = {source: REGIONAL_BRANCHES[region][source]} if source else BRANCHES
     registries, feeds, evidence = retailer_evidence(capture, clock, branches, region=region,
                                                    skip_other_branches=source is None)
@@ -422,8 +488,9 @@ def assemble(capture, destination, clock, *, source=None, region=REGION, witness
             engine.expire(clock.isoformat())
             current = [record for scope in price_baselines for record in engine.current('price', scope)]
             witnesses = package_witnesses(itertools.chain(
-                current, capture_witnesses(witness_capture, source, clock, region),
-                prior_witnesses(prior, source, clock, region)))
+                current, (checked_replay_rows(capture, source, clock) if reviewed else
+                          capture_witnesses(witness_capture, source, clock, region)),
+                prior_witnesses(prior, source, clock, region)), reviewed=reviewed)
             histories = export_partitions(engine.db, history_dir)
             for scope, baseline in price_baselines.items():
                 price = [enrich(record, witnesses, retained=retained) for record in engine.current('price', scope)]

@@ -2,7 +2,6 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from hashlib import sha256
 from http.client import HTTPException, HTTPSConnection
 import json
 import os
@@ -14,7 +13,9 @@ from zipfile import BadZipFile
 
 from audit import strict_json
 from copy_legacy_release import copy_release
-from publish_regional import DIGEST, HOST, MAX_REPLY, copy_partition, describe, publish
+from partition_provenance import archive_provenance, partition_row
+from publish_regional import (DIGEST, HOST, MAX_REPLY, copy_partition, describe, fresh,
+                              parse_manifest, publish)
 
 
 COLLECTOR = Path(__file__).with_name('ashkelon.py')
@@ -26,6 +27,7 @@ SOURCES = {
     'osher-ad': ('cerberus:osherad', 'ashkelon--7290103152017', False),
     'shufersal-tel-aviv': ('shufersal:shufersal', 'tel-aviv--7290027600007', False),
 }
+PHARMACY = ('bina:goodpharm', 'ness-ziona', False)
 ALLOWED_FAILURES = {
     'transport', 'http_status', 'server_error', 'access_denied', 'rate_limited',
     'deadline', 'circuit_open', 'request_budget', 'byte_budget', 'response_too_large',
@@ -41,13 +43,27 @@ def verified_active(headers, connect=HTTPSConnection):
         if reply.status != 200:
             raise ValueError(f'Active manifest unavailable (HTTP {reply.status})')
         body = reply.read(MAX_REPLY + 1)
-        release = sha256(body).hexdigest()
-        if len(body) > MAX_REPLY or reply.getheader('ETag') != f'"{release}"':
+        if len(body) > MAX_REPLY:
+            raise ValueError('Active manifest exceeds its size limit')
+        release, regions = parse_manifest(body)
+        if reply.getheader('ETag') != f'"{release}"':
             raise ValueError('Active manifest failed its checksum')
-        manifest = strict_json(body)
-        if manifest.get('schema') != 2 or not isinstance(manifest.get('regions'), dict):
-            raise ValueError('Invalid active manifest')
-        return release, manifest['regions']
+        return release, regions
+    finally:
+        client.close()
+
+
+def retained_archive(location, headers, release, partition, descriptor):
+    path = location / 'prior.zip'
+    if path.exists():
+        return path  # Only a verified download survives, in this run's private directory.
+    client = HTTPSConnection(HOST, timeout=20)
+    try:
+        copy_partition(client, headers, release, partition, descriptor, path)
+        return path
+    except (HTTPException, OSError, ValueError, KeyError, TypeError):
+        path.unlink(missing_ok=True)
+        return None
     finally:
         client.close()
 
@@ -60,15 +76,9 @@ def collect(name, location, release, current, headers):
     if supports_witness and prior:
         # A verified historic package witness is optional. It can affect exact
         # matching, never the admission of independently reported prices.
-        client = HTTPSConnection(HOST, timeout=20)
-        try:
-            witness = location / 'prior.zip'
-            copy_partition(client, headers, release, partition, prior, witness)
+        witness = retained_archive(location, headers, release, partition, prior)
+        if witness is not None:
             command += ['--prior-archive', str(witness), prior['sha256']]
-        except (HTTPException, OSError, ValueError):
-            pass
-        finally:
-            client.close()
     try:
         child_env = {name: value for name, value in os.environ.items() if name != 'MEZOL_RELEASE_PUBLISHER_KEY'}
         run = subprocess.run(command, capture_output=True, timeout=180, check=False, env=child_env)
@@ -98,22 +108,18 @@ def collect(name, location, release, current, headers):
     return archive, {'status': 'verified', 'partition': partition, **evidence}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', default='all', choices=['all', *SOURCES])
-    parser.add_argument('--sync-good-pharm', action='store_true')
-    args = parser.parse_args()
-    key = os.environ['MEZOL_RELEASE_PUBLISHER_KEY']
+def refresh(selected, key, *, sync_good_pharm=False):
     if not DIGEST.fullmatch(key):
         raise ValueError('Invalid publisher credential')
     headers = {'Authorization': 'Bearer ' + key}
     release, current = verified_active(headers)
     if 'ashkelon' in current:
         raise ValueError('The legacy Ashkelon market must be migrated before independent refresh')
-    selected = list(SOURCES) if args.source == 'all' else [args.source]
-    outcomes, paths = {}, []
+    outcomes, candidates = {}, {}
+    known = {partition: (name, source)
+             for name, (source, partition, _) in (SOURCES | {'good-pharm': PHARMACY}).items()}
     with TemporaryDirectory(prefix='mezol-independent-') as temp:
-        directories = {source: Path(temp) / source for source in selected}
+        directories = {name: Path(temp) / name for name in [*selected, 'good-pharm']}
         for location in directories.values():
             location.mkdir()
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -122,25 +128,110 @@ def main():
             for name, attempt in work.items():
                 path, outcomes[name] = attempt.result()
                 if path is not None:
-                    paths.append(path)
-        if args.sync_good_pharm:
+                    candidates[outcomes[name]['partition']] = path
+        if sync_good_pharm:
+            _, partition, _ = PHARMACY
             try:
-                legacy = Path(temp) / 'ness-ziona.zip'
+                legacy = directories['good-pharm'] / (partition + '.zip')
                 copy_release(legacy)
-                _, evidence = describe(legacy, datetime.now(timezone.utc))
-                paths.append(legacy)
-                outcomes['good-pharm'] = {'status': 'verified', 'partition': 'ness-ziona', **evidence}
-            except (BadZipFile, HTTPException, OSError, ValueError, KeyError) as error:
-                outcomes['good-pharm'] = {'status': 'unavailable', 'reason': type(error).__name__}
+                ident, evidence = describe(legacy, datetime.now(timezone.utc))
+                if ident != partition:
+                    raise ValueError('Legacy pharmacy partition identity mismatch')
+                candidates[partition] = legacy
+                outcomes['good-pharm'] = {'status': 'verified', 'partition': partition, **evidence}
+            except (BadZipFile, HTTPException, OSError, ValueError, KeyError, TypeError):
+                outcomes['good-pharm'] = {'status': 'unavailable', 'reason': 'legacy_release_unavailable',
+                                         'partition': partition}
+
+        clock = datetime.now(timezone.utc)
+        eligible = []
+        for outcome in outcomes.values():
+            if outcome['status'] == 'verified':
+                if fresh(outcome['price_baseline_at'], clock) and fresh(outcome['generated_at'], clock):
+                    eligible.append(candidates[outcome['partition']])
+                else:
+                    outcome.update(status='unavailable', reason='candidate_expired')
         for name, outcome in outcomes.items():
             if outcome['status'] == 'unavailable':
                 print(f"::warning title=Retailer refresh::{name} {outcome['reason']}", flush=True)
-        if not paths:
-            print(json.dumps({'outcomes': outcomes, 'release_id': release, 'publication': 'unchanged'}))
-            raise SystemExit(1)
-        publication = publish(paths, key, expected_current=release)
-        print(json.dumps({**publication, 'outcomes': outcomes}, sort_keys=True))
+        publication = (publish(eligible, key, expected_current=release, clock=clock) if eligible else
+                       {'release_id': release, 'regions': current, 'uploaded': 0, 'held_newer': []})
+        for partition in publication['held_newer']:
+            name, _ = known[partition]
+            outcomes[name].update(status='held_newer', reason='older_source_baseline')
+            print(f'::warning title=Retailer refresh::{name} older_source_baseline', flush=True)
+
+        regions = publication['regions']
+        checked_at = datetime.now(timezone.utc)
+        attempts = {outcome['partition']: outcome for outcome in outcomes.values()}
+        rows = {}
+        for partition in regions.keys() | attempts.keys():
+            name, source = known.get(partition, (None, None))
+            descriptor = regions.get(partition)
+            attempt = attempts.get(partition, {})
+            candidate = candidates.get(partition)
+            attempted_proof = archive_provenance(candidate, attempt, source) if candidate else {}
+            released_proof = {}
+            if descriptor and candidate and descriptor['sha256'] == attempt['sha256']:
+                released_proof = attempted_proof
+            elif descriptor and attempt:
+                prior = retained_archive(directories[name], headers, release, partition, descriptor)
+                if prior is not None:
+                    released_proof = archive_provenance(prior, descriptor, source)
+            rows[partition] = partition_row(descriptor, checked_at, source=source, attempt=attempt,
+                                            evidence=released_proof, attempted_evidence=attempted_proof)
+
+        failed = sum(outcome['status'] != 'verified' for outcome in outcomes.values())
+        status = 'failed' if failed == len(outcomes) else 'partial' if failed else 'complete'
+        return {
+            **publication, 'outcomes': outcomes, 'refresh_status': status,
+            'publication': 'unchanged' if publication['release_id'] == release else 'committed',
+            'partition_provenance_v1': {
+                'schema_version': 1, 'release_id': publication['release_id'],
+                'checked_at': checked_at.isoformat(), 'partitions': rows,
+            },
+        }
+
+
+def write_shadow_manifest(path, result):
+    doc = {'schema': 2, 'regions': result['regions'],
+           'partition_provenance_v1': result['partition_provenance_v1']}
+    if result['release_id'] != doc['partition_provenance_v1']['release_id']:
+        raise ValueError('Unbound partition provenance')
+    parse_manifest(json.dumps(doc).encode())
+    with TemporaryDirectory(prefix='.mezol-provenance-', dir=path.parent) as temp:
+        draft = Path(temp) / 'manifest.json'
+        draft.write_text(json.dumps(doc, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
+        draft.replace(path)
+
+
+def refresh_exit(result, *, scheduled):
+    status = result['refresh_status']
+    if status != 'partial' or not scheduled:
+        return {'complete': 0, 'failed': 1, 'partial': 2}[status]
+    outcomes = result['outcomes'].values()
+    if (result['publication'] not in ('committed', 'unchanged')
+            or not DIGEST.fullmatch(result['release_id'])
+            or not any(row['status'] == 'verified' for row in outcomes)
+            or not any(row['status'] in ('unavailable', 'held_newer') for row in outcomes)):
+        return 2
+    print('::warning title=Partial retailer refresh::Some sources failed. Check the release report before retrying.')
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', default='all', choices=['all', *SOURCES])
+    parser.add_argument('--sync-good-pharm', action='store_true')
+    parser.add_argument('--shadow-manifest', type=Path, help='Write a local compatibility fixture')
+    args = parser.parse_args()
+    selected = list(SOURCES) if args.source == 'all' else [args.source]
+    result = refresh(selected, os.environ['MEZOL_RELEASE_PUBLISHER_KEY'], sync_good_pharm=args.sync_good_pharm)
+    print(json.dumps(result, sort_keys=True), flush=True)
+    if args.shadow_manifest is not None:
+        write_shadow_manifest(args.shadow_manifest, result)
+    return refresh_exit(result, scheduled=os.environ.get('GITHUB_EVENT_NAME') == 'schedule')
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
