@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "requestsByDomain": {
+    "over.org.il": 1,
+    "pub-63c02556dabd4956af9500eb8fe7198c.r2.dev": 8,
+    "api.priceil.dev": 2,
+    "meniviner.github.io": 1
+  },
+  "transferredBytes": 1505786,
+  "observations": [
+    {
+      "schemaVersion": 1,
+      "chain": "carrefour:carrefour",
+      "source": "archive",
+      "observedAt": "2026-12-07T23:21:27+02:00",
+      "url": "https://www.over.org.il/api/v1/datasets/2e0a7e7b-2bbb-4bbe-8e13-d87c90bca124/versions/latest",
+      "stages": {
+        "listing": {
+          "status": "ok",
+          "version": 74
+        },
+        "download": {
+          "status": "ok",
+          "bytes": 689019
+        },
+        "decompression": {
+          "status": "ok",
+          "bytes": 8107122
+        },
+        "parsing": {
+          "status": "ok"
+        },
+        "identity": {
+          "status": "ok",
+          "key": "carrefour:carrefour|1|457",
+          "rows": 9175
+        }
+      },
+      "file": "PriceFull7290055700007-001-457-20261207-121744.gz",
+      "rawSha256": "6e566f9f77e7d1706df2ad3fd004db1e4a1a7704cfeeb3eeba83b69ebe54f945",
+      "archiveBytes": 127177192,
+      "xmlIdentity": {
+        "chainId": "7290055700007",
+        "subChainId": "1",
+        "storeId": "385"
+      },
+      "publication": {
+        "status": "eligible",
+        "rows": 9175,
+        "key": "carrefour:carrefour|1|457"
+      },
+      "transferredBytes": 824562
+    },
+    {
+      "schemaVersion": 1,
+      "chain": "national",
+      "source": "priceil",
+      "observedAt": "2026-12-07T23:21:35+02:00",
+      "url": "https://api.priceil.dev/products/7290004131074/prices",
+      "stages": {
+        "listing": {
+          "status": "ok"
+        },
+        "download": {
+          "status": "ok",
+          "bytes": 247152
+        },
+        "decompression": {
+          "status": "not_applicable",
+          "reason": "plain_json"
+        },
+        "parsing": {
+          "status": "ok",
+          "quotes": 1233
+        },
+        "identity": {
+          "status": "ok",
+          "key": "wolt:wolt|0|13"
+        }
+      },
+      "sourceEffectiveAt": "2026-12-05T23:11:22.000Z",
+      "publication": {
+        "status": "spot_check_only",
+        "quotes": 1
+      },
+      "transferredBytes": 681224
+    },
+    {
+      "schemaVersion": 1,
+      "chain": "national",
+      "source": "open_israeli_supermarkets",
+      "observedAt": "2026-12-07T23:21:41+02:00",
+      "url": "https://www.openisraelisupermarkets.co.il/",
+      "stages": {
+        "listing": {
+          "status": "failed",
+          "code": "ValueError",
+          "detail": "API key not provisioned; code license permits non-commercial use only without written permission"
+        },
+        "download": {
+          "status": "not_reached",
+          "blockedBy": "listing",
+          "reason": "ValueError"
+        },
+        "decompression": {
+          "status": "not_reached",
+          "blockedBy": "listing",
+          "reason": "ValueError"
+        },
+        "parsing": {
+          "status": "not_reached",
+          "blockedBy": "listing",
+          "reason": "ValueError"
+        },
+        "identity": {
+          "status": "not_reached",
+          "blockedBy": "listing",
+          "reason": "ValueError"
+        }
+      }
+    }
+  ]
+}

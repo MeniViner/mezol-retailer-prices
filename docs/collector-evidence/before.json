@@ -1,0 +1,1261 @@
+[
+  {
+    "schemaVersion": 1,
+    "chain": "carrefour:carrefour",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:10:47+02:00",
+    "url": "https://prices.carrefour.co.il/20261207/PriceFull7290055700007-001-416-20261207-230012.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 863718
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 9684657
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "carrefour:carrefour|1|416",
+        "rows": 11011
+      }
+    },
+    "file": "PriceFull7290055700007-001-416-20261207-230012.gz",
+    "rawSha256": "81d75d75746bbb4e7c7e579d0e9e0b16f59066a6c8a811c4d393ef43010f9023",
+    "downloadedBytes": 863718,
+    "xmlIdentity": {
+      "chainid": "7290055700007",
+      "subchainid": "001",
+      "storeid": "134"
+    },
+    "sourceEffectiveAt": "2026-12-07 23:00:12",
+    "requests": 4,
+    "transferredBytes": 1346342
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "laib:victory",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:10:51+02:00",
+    "url": "https://laibcatalog.co.il/webapi/7290696200003/PriceFull7290696200003-001-001-20261207-051848.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 538970
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 8299728
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "laib:victory|1|1",
+        "rows": 9544
+      }
+    },
+    "file": "PriceFull7290696200003-001-001-20261207-051848.gz",
+    "rawSha256": "729974f321e926cb96632978229fa6275bc04541ce7be6a7d2455095fe5d2d33",
+    "downloadedBytes": 538970,
+    "xmlIdentity": {
+      "chainid": "7290696200003",
+      "subchainid": "001",
+      "storeid": "001"
+    },
+    "sourceEffectiveAt": "2026-12-07 05:18:48",
+    "requests": 2,
+    "transferredBytes": 923599
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "laib:mshuk",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:10:53+02:00",
+    "url": "https://laibcatalog.co.il/webapi/7290661400001/PriceFull7290661400001-003-097-20261207-050451.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "download",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "download",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "download",
+        "reason": "transport"
+      }
+    },
+    "file": "PriceFull7290661400001-003-097-20261207-050451.gz",
+    "requests": 2,
+    "transferredBytes": 221482
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "laib:hcohen",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:03+02:00",
+    "url": "https://laibcatalog.co.il/hcohen/index.html",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "hazihinam:hazihinam",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:11+02:00",
+    "url": "https://hazihinamprod01.blob.core.windows.net/regulatories/PriceFull7290700100008-000-219-20261207-222316.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 29694
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 572961
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "hazihinam:hazihinam|0|219",
+        "rows": 305
+      }
+    },
+    "file": "PriceFull7290700100008-000-219-20261207-222316.gz",
+    "rawSha256": "0008ce0ed88e66bd7aaafc545c0c9665857626b05a931e12ea6766067327594e",
+    "downloadedBytes": 29694,
+    "xmlIdentity": {
+      "chainid": "7290700100008",
+      "subchainid": "000",
+      "storeid": "219"
+    },
+    "sourceEffectiveAt": "2026-12-07 22:23:16",
+    "requests": 2,
+    "transferredBytes": 95982
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "netivhesed:netivhesed",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:12+02:00",
+    "url": "https://app.netiv-hesed.com/Prices/Download",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 190185
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 3399355
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "netivhesed:netivhesed|2|1",
+        "rows": 3846
+      }
+    },
+    "file": "PriceFull7290058160839-002-001-20261207-051519.GZ",
+    "rawSha256": "e30383099cea30f5f4b7f032364e62155f8b0ccd22a7ff41b22bcaaf7dab079b",
+    "downloadedBytes": 190185,
+    "xmlIdentity": {
+      "chainid": "7290058160839",
+      "subchainid": "002",
+      "storeid": "001"
+    },
+    "sourceEffectiveAt": "2026-12-07 05:15:19",
+    "requests": 2,
+    "transferredBytes": 261750
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "kt:kt",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:14+02:00",
+    "url": "https://chp-kt.pages.dev/",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "TypeError",
+        "detail": "TypeError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "TypeError"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "TypeError"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "TypeError"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "TypeError"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 7311
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:ktshivuk",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:14+02:00",
+    "url": "https://ktshivuk.binaprojects.com/Download/PriceFull7290058289400-000-004-20261207-020420.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 244853
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 4876206
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:ktshivuk|0|4",
+        "rows": 5591
+      }
+    },
+    "file": "PriceFull7290058289400-000-004-20261207-020420.GZ",
+    "rawSha256": "49ef5a0eb0373f048779f4b6e76d1c50f0ddadf024c87cad39422993cd6923c3",
+    "downloadedBytes": 244853,
+    "xmlIdentity": {
+      "chainid": "7290058289400",
+      "subchainid": "000",
+      "storeid": "004"
+    },
+    "sourceEffectiveAt": "2026-12-07 02:04:20",
+    "requests": 2,
+    "transferredBytes": 392474
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "wolt:wolt",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:16+02:00",
+    "url": "https://wm-gateway.wolt.com/isr-prices/public/v1/download/2026-12-07/PriceFull7290058249350-000-042-20261207-000048.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 155
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 182
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "failed",
+        "code": "ValueError",
+        "detail": "empty price file"
+      }
+    },
+    "file": "PriceFull7290058249350-000-042-20261207-000048.gz",
+    "rawSha256": "c7c50f0fd6de32af0832275eaac30709b8d9a34c1739f90d2f276da820525391",
+    "downloadedBytes": 155,
+    "xmlIdentity": {
+      "chainid": "7290058249350",
+      "subchainid": "000",
+      "storeid": "042"
+    },
+    "requests": 3,
+    "transferredBytes": 16742
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:paz_bo",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:18+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:citymarketkiryatgat",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:18+02:00",
+    "url": "https://citymarketkiryatgat.binaprojects.com/Download/PriceFull7290058288090-000-079-20261207-030324.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 174131
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 3563902
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:citymarketkiryatgat|0|79",
+        "rows": 4074
+      }
+    },
+    "file": "PriceFull7290058288090-000-079-20261207-030324.GZ",
+    "rawSha256": "47f40652f7d1fdca0a17ccb03b3103f186730fa626cb0854843756f626875de1",
+    "downloadedBytes": 174131,
+    "xmlIdentity": {
+      "chainid": "7290058288090",
+      "subchainid": "000",
+      "storeid": "079"
+    },
+    "sourceEffectiveAt": "2026-12-07 03:03:24",
+    "requests": 2,
+    "transferredBytes": 506145
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:goodpharm",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:19+02:00",
+    "url": "https://goodpharm.binaprojects.com/Download/PriceFull7290058197699-000-970-20261207-040323.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 160247
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 2986082
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:goodpharm|0|970",
+        "rows": 3255
+      }
+    },
+    "file": "PriceFull7290058197699-000-970-20261207-040323.GZ",
+    "rawSha256": "f78aabe1a213ae382457eb762866c1623db504af737612b2964081e28625ccbf",
+    "downloadedBytes": 160247,
+    "xmlIdentity": {
+      "chainid": "7290058197699",
+      "subchainid": "000",
+      "storeid": "970"
+    },
+    "sourceEffectiveAt": "2026-12-07 04:03:23",
+    "requests": 2,
+    "transferredBytes": 497965
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:kingstore",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:21+02:00",
+    "url": "https://kingstore.binaprojects.com/Download/PriceFull7290058108879-000-340-20261207-040641.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 104109
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 2068388
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:kingstore|0|340",
+        "rows": 2258
+      }
+    },
+    "file": "PriceFull7290058108879-000-340-20261207-040641.GZ",
+    "rawSha256": "17b7f94ef411878ed62701409f560bbeebcffc2ca1e97618c91e5a3098c66c6f",
+    "downloadedBytes": 104109,
+    "xmlIdentity": {
+      "chainid": "7290058108879",
+      "subchainid": "000",
+      "storeid": "340"
+    },
+    "sourceEffectiveAt": "2026-12-07 04:06:41",
+    "requests": 2,
+    "transferredBytes": 439451
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:maayan2000",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:24+02:00",
+    "url": "https://maayan2000.binaprojects.com/Download/PriceFull7290058159628-000-065-20261207-030347.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 137178
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 2593193
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:maayan2000|0|65",
+        "rows": 2962
+      }
+    },
+    "file": "PriceFull7290058159628-000-065-20261207-030347.GZ",
+    "rawSha256": "cf07c0c8e5ca3f49848171b78f81c9f32700ab22da60ce3afddd55f42a27583b",
+    "downloadedBytes": 137178,
+    "xmlIdentity": {
+      "chainid": "7290058159628",
+      "subchainid": "000",
+      "storeid": "065"
+    },
+    "sourceEffectiveAt": "2026-12-07 03:03:47",
+    "requests": 2,
+    "transferredBytes": 452392
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:shefabirkathashem",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:26+02:00",
+    "url": "https://shefabirkathashem.binaprojects.com/Download/PriceFull7290058134977-000-042-20261207-050821.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 180466
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 3529416
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:shefabirkathashem|0|42",
+        "rows": 3859
+      }
+    },
+    "file": "PriceFull7290058134977-000-042-20261207-050821.GZ",
+    "rawSha256": "4fd06e50f9a04f7d9ae6d572b131ccf0a7cb23963305720aee1cc4885fad6128",
+    "downloadedBytes": 180466,
+    "xmlIdentity": {
+      "chainid": "7290058134977",
+      "subchainid": "000",
+      "storeid": "042"
+    },
+    "sourceEffectiveAt": "2026-12-07 05:08:21",
+    "requests": 2,
+    "transferredBytes": 521966
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:shuk-hayir",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:28+02:00",
+    "url": "https://shuk-hayir.binaprojects.com/Download/PriceFull7290058148776-000-319-20261207-050431.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 71285
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 1297037
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:shuk-hayir|0|319",
+        "rows": 1461
+      }
+    },
+    "file": "PriceFull7290058148776-000-319-20261207-050431.GZ",
+    "rawSha256": "c32251fea86a116b3b9e24962dfc5f1e7fac0991a2f2ad72b3fdd412e2f5b46f",
+    "downloadedBytes": 71285,
+    "xmlIdentity": {
+      "chainid": "7290058148776",
+      "subchainid": "000",
+      "storeid": "319"
+    },
+    "sourceEffectiveAt": "2026-12-07 05:04:31",
+    "requests": 2,
+    "transferredBytes": 406246
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:superbareket",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:30+02:00",
+    "url": "https://superbareket.binaprojects.com/Download/PriceFull7290875100001-002-068-20261207-040841.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 196236
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 4132022
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:superbareket|2|68",
+        "rows": 4858
+      }
+    },
+    "file": "PriceFull7290875100001-002-068-20261207-040841.GZ",
+    "rawSha256": "d7a951a2ae4686030d782dd1be6a060286c07d3b5f4ff1bb65e4130eb60f8ec8",
+    "downloadedBytes": 196236,
+    "xmlIdentity": {
+      "chainid": "7290875100001",
+      "subchainid": "002",
+      "storeid": "068"
+    },
+    "sourceEffectiveAt": "2026-12-07 04:08:41",
+    "requests": 2,
+    "transferredBytes": 531828
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:supersapir",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:33+02:00",
+    "url": "https://supersapir.binaprojects.com/Download/PriceFull7290058156016-012-149-20261207-054444.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 2251
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 24053
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:supersapir|12|149",
+        "rows": 28
+      }
+    },
+    "file": "PriceFull7290058156016-012-149-20261207-054444.GZ",
+    "rawSha256": "7ab9e3816a0c28b8789f2285c4123a47aebaf312848c7d76b2980d60284ff7d1",
+    "downloadedBytes": 2251,
+    "xmlIdentity": {
+      "chainid": "7290058156016",
+      "subchainid": "012",
+      "storeid": "149"
+    },
+    "sourceEffectiveAt": "2026-12-07 05:44:44",
+    "requests": 2,
+    "transferredBytes": 342452
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "bina:zolvebegadol",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:34+02:00",
+    "url": "https://zolvebegadol.binaprojects.com/Download/PriceFull7290058173198-000-089-20261207-050454.GZ",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 205126
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 3709724
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "bina:zolvebegadol|0|89",
+        "rows": 4279
+      }
+    },
+    "file": "PriceFull7290058173198-000-089-20261207-050454.GZ",
+    "rawSha256": "edfd8adb75283e1de221a7579969c62db3c9238744f4cb7c7cf6976b23d5e09f",
+    "downloadedBytes": 205126,
+    "xmlIdentity": {
+      "chainid": "7290058173198",
+      "subchainid": "000",
+      "storeid": "089"
+    },
+    "sourceEffectiveAt": "2026-12-07 05:04:54",
+    "requests": 2,
+    "transferredBytes": 521352
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:doralon",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:37+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:freshmarket",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:37+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:keshet",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:38+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:osherad",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:39+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:politzer",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:40+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:ramilevi",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:41+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:salachd",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:43+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:stop_market",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:44+02:00",
+    "url": "https://url.retail.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:tivtaam",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:45+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:yohananof",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:46+02:00",
+    "url": "https://url.publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "cerberus:yuda_ho",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:47+02:00",
+    "url": "https://publishedprices.co.il/login",
+    "stages": {
+      "listing": {
+        "status": "failed",
+        "code": "transport",
+        "detail": "transport: URLError"
+      },
+      "download": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "decompression": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "parsing": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      },
+      "identity": {
+        "status": "not_reached",
+        "blockedBy": "listing",
+        "reason": "transport"
+      }
+    },
+    "requests": 1,
+    "transferredBytes": 0
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "citymarket:citymarket",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:48+02:00",
+    "url": "https://www.citymarket-shops.co.il/downloadFile/9e73bb2c-311d-47d9-9353-cba96c6aab0c",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 548484
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 15296413
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "citymarket:citymarket|1|40",
+        "rows": 18506
+      }
+    },
+    "file": "PriceFull0000000000000-040-202612071341",
+    "rawSha256": "8f00f1932ab5966dfb71aec4745dcf1b78995f418f4b287dead2605e135b879f",
+    "downloadedBytes": 548484,
+    "xmlIdentity": {
+      "chainid": "0000000000000",
+      "subchainid": "001",
+      "storeid": "040"
+    },
+    "sourceEffectiveAt": "2026-12-07 13:41:00",
+    "requests": 2,
+    "transferredBytes": 614974
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "shufersal:shufersal",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:51+02:00",
+    "url": "https://pricesprodpublic.blob.core.windows.net/pricefull/PriceFull7290027600007-001-001-20261207-030000.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 332036
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 5517360
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "shufersal:shufersal|1|1",
+        "rows": 6462
+      }
+    },
+    "file": "PriceFull7290027600007-001-001-20261207-030000.gz",
+    "rawSha256": "bc5cd768444895c84dfbb051f35022890d52da9ba6a7834580c1ff21cf6d1863",
+    "downloadedBytes": 332036,
+    "xmlIdentity": {
+      "chainid": "7290027600007",
+      "subchainid": "001",
+      "storeid": "001"
+    },
+    "sourceEffectiveAt": "2026-12-07 03:00:00",
+    "requests": 2,
+    "transferredBytes": 348791
+  },
+  {
+    "schemaVersion": 1,
+    "chain": "superpharm:superpharm",
+    "source": "retailer",
+    "observedAt": "2026-12-07T23:11:52+02:00",
+    "url": "https://prices.super-pharm.co.il/Download/PriceFull7290172900007-000-304-20261207-071532.gz",
+    "stages": {
+      "listing": {
+        "status": "ok",
+        "sampleCount": 1
+      },
+      "download": {
+        "status": "ok",
+        "bytes": 597533
+      },
+      "decompression": {
+        "status": "ok",
+        "bytes": 6653504
+      },
+      "parsing": {
+        "status": "ok"
+      },
+      "identity": {
+        "status": "ok",
+        "key": "superpharm:superpharm|0|304",
+        "rows": 7463
+      }
+    },
+    "file": "PriceFull7290172900007-000-304-20261207-071532.gz",
+    "rawSha256": "ecb8a17dac4fa30e93b0dfb018bae2e694c7f4dfc8aa0b739cb1ea2441bd89ff",
+    "downloadedBytes": 597533,
+    "xmlIdentity": {
+      "chainid": "7290172900007",
+      "subchainid": "000",
+      "storeid": "304"
+    },
+    "sourceEffectiveAt": "2026-12-07 07:15:32",
+    "requests": 2,
+    "transferredBytes": 709599
+  }
+]

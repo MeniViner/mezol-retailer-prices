@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "chain": "cerberus:SuperCofixApp",
+  "source": "retailer",
+  "observedAt": "2026-12-07T23:23:16+02:00",
+  "url": "https://url.publishedprices.co.il/login",
+  "stages": {
+    "listing": {
+      "status": "failed",
+      "code": "ValueError",
+      "detail": "No PriceFull listed; candidate retailer not added to active configuration"
+    },
+    "download": {
+      "status": "not_reached",
+      "blockedBy": "listing",
+      "reason": "ValueError"
+    },
+    "decompression": {
+      "status": "not_reached",
+      "blockedBy": "listing",
+      "reason": "ValueError"
+    },
+    "parsing": {
+      "status": "not_reached",
+      "blockedBy": "listing",
+      "reason": "ValueError"
+    },
+    "identity": {
+      "status": "not_reached",
+      "blockedBy": "listing",
+      "reason": "ValueError"
+    }
+  },
+  "requests": 4,
+  "transferredBytes": 53513
+}

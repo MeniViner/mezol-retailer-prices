@@ -1,5 +1,6 @@
 """List public PriceFull files on retailer portals outside the shared adapters."""
 from datetime import timedelta
+import re
 from urllib.parse import urljoin, urlparse
 from lxml import html
 
@@ -8,8 +9,11 @@ PORTALS = {"citymarket:citymarket":"https://www.citymarket-shops.co.il/",
            "netivhesed:netivhesed":"https://app.netiv-hesed.com/"}
 def published(chain, client, today):
     if chain == "kt:kt":
-        for row in client.get(KT).raise_for_status().json():
-            if row["type"]=="PriceFull" and urlparse(row["url"]).hostname=="kt-prices.s3.eu-central-003.backblazeb2.com":
+        payload = client.get(KT).raise_for_status().json()
+        rows = payload.get('data') if isinstance(payload, dict) else payload
+        if not isinstance(rows, list): raise ValueError('KT listing must contain a data array')
+        for row in rows:
+            if row["type"]=="PriceFull" and urlparse(row["url"]).scheme=='https' and urlparse(row["url"]).hostname=="kt-prices.s3.eu-central-003.backblazeb2.com":
                 yield row["name"],row["url"]
         return
     base = PORTALS[chain]
@@ -21,10 +25,14 @@ def published(chain, client, today):
         for tr in doc.xpath("//tbody/tr"):
             cells = tr.xpath("./td")
             links = tr.xpath(".//a/@href")
-            if len(cells) != 7 or not links: continue
-            name = cells[5 if netiv else 2].text_content().strip()
+            if not links: continue
+            # Empty optional cells vary by portal layout; find the actual filename.
+            names = [c.text_content().strip() for c in cells
+                     if re.fullmatch(r'PriceFull[0-9-]+(?:\.xml)?\.(?:gz|xml|zip)', c.text_content().strip(), re.I)]
+            if len(names) != 1: continue
+            name = names[0]
             href = urljoin(base,links[0])
-            if urlparse(href).hostname==urlparse(base).hostname and name.lower().startswith("pricefull"):
+            if urlparse(href).scheme=='https' and urlparse(href).hostname==urlparse(base).hostname:
                 yield name,href
 
 def shufersal_store(client, number):

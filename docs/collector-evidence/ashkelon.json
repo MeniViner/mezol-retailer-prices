@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "requestsByDomain": {
+    "prices.shufersal.co.il": 2,
+    "pricesprodpublic.blob.core.windows.net": 2,
+    "prices.carrefour.co.il": 3
+  },
+  "transferredBytes": 1013685,
+  "observations": [
+    {
+      "schemaVersion": 1,
+      "chain": "7290027600007",
+      "source": "retailer",
+      "observedAt": "2026-12-07T23:21:45+02:00",
+      "url": "",
+      "stages": {
+        "listing": {
+          "status": "ok",
+          "branches": 8,
+          "sampleCount": 1
+        },
+        "download": {
+          "status": "ok",
+          "bytes": 313574
+        },
+        "decompression": {
+          "status": "ok",
+          "bytes": 5215067
+        },
+        "parsing": {
+          "status": "ok"
+        },
+        "identity": {
+          "status": "ok",
+          "storeId": 209,
+          "rows": 6107
+        }
+      },
+      "file": "PriceFull7290027600007-002-209-20261207-030000.gz",
+      "rawSha256": "122ff794531d87eb933279acc6f1d55d758633af43a32fc4ff359f8be89c3946",
+      "publication": {
+        "status": "eligible",
+        "rows": 6107
+      }
+    },
+    {
+      "schemaVersion": 1,
+      "chain": "7290055700007",
+      "source": "retailer",
+      "observedAt": "2026-12-07T23:21:48+02:00",
+      "url": "",
+      "stages": {
+        "listing": {
+          "status": "ok",
+          "branches": 6,
+          "sampleCount": 1
+        },
+        "download": {
+          "status": "ok",
+          "bytes": 407341
+        },
+        "decompression": {
+          "status": "ok",
+          "bytes": 4965662
+        },
+        "parsing": {
+          "status": "ok"
+        },
+        "identity": {
+          "status": "ok",
+          "storeId": 2,
+          "rows": 5666
+        }
+      },
+      "file": "PriceFull7290055700007-001-002-20261207-051015.gz",
+      "rawSha256": "c130c7451bc2fba92710b86bb073c4267724dd8b3049d1329ac327a271012be3",
+      "publication": {
+        "status": "eligible",
+        "rows": 5666
+      }
+    }
+  ]
+}
