@@ -159,3 +159,43 @@ def test_package_evidence_vetoes_conflicting_groups_in_either_input_order():
     for name in ('טוויקס מיני מארז', 'טוויקס מיני 3x111'):
         candidate = unknown(name=name)
         assert REGIONAL['enrich'](candidate, REGIONAL['package_witnesses']([observation(name=name)])) is candidate
+
+
+def test_reviewed_trade_spelling_never_grants_a_join_by_itself():
+    def item(name, source='cerberus:ramilevi', count=None):
+        record = observation(source, count, raw=None if count else 'לא ידוע',
+                             name=name, maker='זוגלובק', size='135')
+        record['value']['product'].update(gtin='07290012227912', item_type='1',
+            retailer_item_code='7290012227912', description=name)
+        return record
+
+    name = 'קבנוס מעודן 135 גרם'
+    author = item(name, 'shufersal:shufersal', '1')
+    target = item(name)
+    other = item('קבנוס מעודן זוגלובק', 'carrefour:carrefour')
+    rows = [author, target, other]
+    index = REGIONAL['package_witnesses']
+    enrich = REGIONAL['enrich']
+    assert not index(rows)  # Original mode still requires a unanimous exact title.
+    assert not index(rows[1:], reviewed=True)
+    for order in (rows, rows[::-1]):
+        witnesses = index(order, reviewed=True)
+        assert enrich(other, witnesses) is other
+        result = enrich(target, witnesses)
+        assert result['value']['product']['quantity_in_package'] == '1'
+        assert result['provenance']['package_evidence']['original_retailer_package_count'] == 'לא ידוע'
+        assert target['value']['product']['quantity_in_package'] is None
+    for patch in [{'quantity': '130'}, {'quantity_in_package': '2'}, {'name': 'קבנוס פפרוני 135 גרם'},
+                  {'description': 'מארז זוגי'}, {'manufacturer': 'אחר'}, {'weighted': True},
+                  {'retailer_item_code': '123'}, {'item_type': '2'}, {'quantity_in_package_raw': 'מארז'}]:
+        bad = item(name)
+        bad['value']['product'].update(patch)
+        assert not index([*rows, bad], reviewed=True)
+
+
+def test_reviewed_replay_cannot_omit_conflicting_sources(tmp_path):
+    with pytest.raises(ValueError, match='Incomplete cross-retailer'):
+        list(REGIONAL['checked_replay_rows'](tmp_path/'absent', 'cerberus:ramilevi', CLOCK))
+    with pytest.raises(ValueError, match='shared original capture'):
+        REGIONAL['assemble'](tmp_path/'one', tmp_path/'out', CLOCK, source='cerberus:ramilevi',
+                            witness_capture=tmp_path/'other', reviewed=True)
