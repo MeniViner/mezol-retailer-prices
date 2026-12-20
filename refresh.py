@@ -17,6 +17,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 from portal_lists import PORTALS, published, shufersal_store, citymarket_registry, citymarket_stores
 from carrefour_ids import store_bindings, paired_bindings
+from resilience import FetchError, fetch_json_dict, fetch_verified, log_error
 
 import httpx
 from lxml import etree
@@ -26,7 +27,7 @@ from israeli_prices.core.http import HttpClient
 
 ROOT = Path("site")
 CHAINS = json.loads(Path(__file__).with_name("chains.json").read_text())
-BASE = "https://meniviner.github.io/mezol-retailer-prices/"
+BASE = os.environ.get("MEZOL_BASE_URL", "https://meniviner.github.io/mezol-retailer-prices/")
 NOW = datetime.now(ZoneInfo("Asia/Jerusalem"))
 TODAY = NOW.date()
 FILE = re.compile(r"^pricefull(\d{13})-(\d+)(?:-(\d{1,6}))?-(?:\d{8}(?:-\d{6})?|\d{12})\.(?:gz|xml|zip)$", re.I)
@@ -125,15 +126,33 @@ def run(chain, direct_only=False):
     index = folder/"index.json"
     manifest = {}
     client = httpx.Client(follow_redirects=True,timeout=20,headers={"User-Agent":"MeZol/1.0 (public retailer price feeds)"})
-    old_index = json.loads(index.read_bytes()) if index.exists() else {}
-    try:
-        previous = client.get(BASE+folder.name+"/index.json")
-        if previous.is_success: old_index=previous.json()
-        elif previous.status_code != 404: previous.raise_for_status()
-    except httpx.HTTPError:
-        if not old_index: raise
-    manifest = dict(old_index.get("stores",{}))
     errors=Counter()
+    # The cache copy may be corrupt and the published site intermittently
+    # returns an empty body with status 200. Neither may kill the job:
+    # fall back to whichever copy parses, or start from an empty manifest.
+    old_index = {}
+    if index.exists():
+        try:
+            cached = json.loads(index.read_bytes())
+            if isinstance(cached, dict) and isinstance(cached.get("stores"), dict):
+                old_index = cached
+            else:
+                log_error("cache-index", str(index), ValueError("cached index has no stores object"))
+                errors["cache-index-ValueError"]+=1
+        except (OSError, ValueError) as e:
+            log_error("cache-index", str(index), e)
+            errors["cache-index-"+type(e).__name__]+=1
+    try:
+        previous = fetch_json_dict(client, BASE+folder.name+"/index.json", event="previous-index")
+        if previous is not None and isinstance(previous.get("stores"), dict):
+            old_index = previous
+        elif previous is not None:
+            log_error("previous-index", BASE+folder.name+"/index.json",
+                      ValueError("previous index has no stores object"))
+            errors["previous-index-ValueError"]+=1
+    except FetchError as e:
+        errors["previous-index-"+type(e.error).__name__]+=1
+    manifest = dict(old_index.get("stores",{}))
     bindings = {}
     def saved(key, entry):
         path=ROOT/location(chain,key)
@@ -147,13 +166,12 @@ def run(chain, direct_only=False):
             if entry.get("weightFromCatalogue") or entry["source"]!="retailer": continue
             try:
                 path=location(chain,key)
-                data=(ROOT/path).read_bytes() if saved(key,entry) else client.get(BASE+path).raise_for_status().content
-                if hashlib.sha256(data).hexdigest()!=entry["sha256"]: continue
+                data=(ROOT/path).read_bytes() if saved(key,entry) else fetch_verified(client,BASE+path,entry["sha256"],event="known-packs-branch")
                 bundle=json.loads(gzip.decompress(data))
                 if bundle["key"]!=key or bundle["file"]!=entry["file"]: continue
                 known_packs.update(row[0] for row in bundle["rows"]
                                    if row[6] is False and row[0].isascii() and row[0].isdigit() and barcode(row[0]))
-            except (OSError, ValueError, httpx.HTTPError): continue
+            except (OSError, ValueError, httpx.HTTPError, FetchError): continue
     def consume(name, read, provider):
         gln,sub,num,when=identity(name)
         if sub is not None:
@@ -183,7 +201,7 @@ def run(chain, direct_only=False):
     adapter=None
     try:
         if cfg["adapter"]:
-            adapter=get_adapter(cfg["adapter"],client=HttpClient(timeout=12,retries=1))
+            adapter=get_adapter(cfg["adapter"],client=HttpClient(timeout=12,retries=3))
             if chain=="carrefour:carrefour":
                 directory_ref=adapter.latest(FileType.STORES)
                 bindings=store_bindings(adapter.download(directory_ref))
@@ -268,11 +286,20 @@ def run(chain, direct_only=False):
         try: recover_from_archive()
         except Exception as e: errors["archive-"+type(e).__name__]+=1
     # A cache eviction must not erase a branch whose portal is temporarily down.
+    # The published site intermittently serves an empty variant of the same
+    # object, so recovery retries with hash verification. A branch that still
+    # cannot be recovered is dropped from the index and counted, instead of
+    # killing the whole retailer job after every fetch already succeeded.
     for key,row in list(manifest.items()):
         if saved(key,row): continue
         path=location(chain,key)
-        data=client.get(BASE+path).raise_for_status().content
-        if hashlib.sha256(data).hexdigest()!=row["sha256"]: raise ValueError("previous branch digest mismatch")
+        try:
+            data=fetch_verified(client,BASE+path,row["sha256"],event="previous-branch")
+        except (FetchError, KeyError, TypeError) as e:
+            cause = e.error if isinstance(e, FetchError) else e
+            errors["previous-branch-"+type(cause).__name__]+=1
+            del manifest[key]
+            continue
         (ROOT/path).write_bytes(data)
     aliases = dict(old_index.get("aliases",{}))
     if chain=="citymarket:citymarket" or adapter and chain in ("shufersal:shufersal","cerberus:yohananof","cerberus:tivtaam","cerberus:keshet"):
