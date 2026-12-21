@@ -11,7 +11,8 @@ from object_storage.releases import encode
 
 from serving.build import build
 from serving.model import (
-    MANIFEST, base_quantity, bucket, comparable_price, identify, packed, price_path, promo_path,
+    LEGACY_UNITS, MANIFEST, base_quantity, bucket, comparable_price, identify, identity_alias,
+    packed, price_path, promo_path,
     promo_shard_path, store_path,
 )
 from serving.query import DirectoryReader, Engine, ReleaseReader
@@ -306,6 +307,61 @@ class ServingTest(unittest.TestCase):
             identify(multipack, SCOPE, "incremental", STORE)[0],
             identify(dict(value, quantity="500", quantity_unit="גרם"), SCOPE, "incremental", STORE)[0],
         )
+
+    def test_plural_fix_replay_and_identity_continuity(self):
+        # Before/after replay of one immutable fixture capture: identical
+        # raw records, publisher unit map before (LEGACY_UNITS, pre-925385e)
+        # and after (current UNITS). Fixture evidence, not real-data coverage.
+        value = next(row["value"]["product"] for row in self.c_doc["records"] if row["family"] == "price")
+        alt_scope = ["laib:victory", "7290696200003", "1", "41"]
+        other = "mezol:store:v1:7290696200003:1:41"
+        capture = [
+            (dict(value, quantity="1", quantity_unit="ליטרים"), SCOPE, STORE),
+            (dict(value, quantity="1000", quantity_unit="מל"), alt_scope, other),
+            (dict(value, quantity="500", quantity_unit="גרמים"), SCOPE, STORE),
+            (dict(value, quantity="0.5", quantity_unit="קילוגרם"), alt_scope, other),
+            (dict(value, quantity="1", quantity_unit="יחי"), SCOPE, STORE),
+            (dict(value, quantity="1", quantity_unit="יחידה"), alt_scope, other),
+            (dict(value, quantity="1", quantity_unit="??"), SCOPE, STORE),
+        ]
+        def replay(units):
+            rows = []
+            for product, scope, store in capture:
+                ident, _, metadata = identify(product, scope, "incremental", store, units=units)
+                rows.append({"id": ident, "confidence": metadata["identity_confidence"],
+                             "unit": product["quantity_unit"],
+                             "comparable": comparable_price(product, 590) if units is None else None,
+                             "previous_ids": metadata["previous_ids"]})
+            return rows
+        before, after = replay(LEGACY_UNITS), replay(None)
+        # Denominators: 7 records, 3 plural spellings, 3 singular equivalents,
+        # 1 unknown unit. Before: plurals store-scoped, no shared groups.
+        self.assertEqual([r["confidence"] for r in before].count("store_scoped"), 4)
+        self.assertEqual(len({r["id"] for r in before}), 7)
+        # After: each plural joins its singular equivalent cross-retailer.
+        self.assertEqual([r["confidence"] for r in after].count("store_scoped"), 1)
+        for plural_index, singular_index in ((0, 1), (2, 3), (4, 5)):
+            self.assertEqual(after[plural_index]["id"], after[singular_index]["id"])
+            self.assertIsNotNone(after[plural_index]["comparable"])
+            # Continuity: the historical store-scoped ID is carried as a
+            # reversible alias, so saved references resolve instead of orphaning.
+            self.assertEqual(after[plural_index]["previous_ids"], [before[plural_index]["id"]])
+            alias = identity_alias(capture[plural_index][0], capture[plural_index][1],
+                                   "incremental", capture[plural_index][2])
+            self.assertEqual(alias, {"previous_id": before[plural_index]["id"],
+                                     "id": after[plural_index]["id"],
+                                     "reason": "plural_unit_spelling", "reversible": True})
+            # Rollback: republishing with the legacy map reproduces the old ID.
+            self.assertEqual(identify(capture[plural_index][0], capture[plural_index][1],
+                                      "incremental", capture[plural_index][2],
+                                      units=LEGACY_UNITS)[0], before[plural_index]["id"])
+        # Singular and unknown records did not change identity; unknown stays
+        # scoped and gets no alias into a shared identity.
+        for index in (1, 3, 5, 6):
+            self.assertEqual(before[index]["id"], after[index]["id"])
+            self.assertEqual(after[index]["previous_ids"], [])
+            self.assertIsNone(identity_alias(capture[index][0], capture[index][1],
+                                             "incremental", capture[index][2]))
 
     def test_build_determinism_and_verified_d_release(self):
         summary = self.assemble()

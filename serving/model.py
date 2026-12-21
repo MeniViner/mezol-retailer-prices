@@ -61,9 +61,17 @@ def number(value):
     return amount
 
 
-def base_quantity(product):
+# Spellings added in Cycle 2 (925385e). Records published before that fix
+# carry store-scoped IDs for these units; identity_alias() below maps those
+# historical IDs to the current shared ID so saved references do not orphan.
+PLURAL_UNIT_SPELLINGS = ("גרמים", "ליטרים", "יחי")
+LEGACY_UNITS = {key: value for key, value in UNITS.items()
+                if key not in PLURAL_UNIT_SPELLINGS}
+
+
+def base_quantity(product, units=None):
     amount = number(product["quantity"])
-    unit = UNITS.get(unit_key(product["quantity_unit"]))
+    unit = (UNITS if units is None else units).get(unit_key(product["quantity_unit"]))
     if amount is None or unit is None:
         return None
     return unit[0], amount * Decimal(unit[1])
@@ -79,7 +87,7 @@ def barcode(value):
     return value.zfill(14)
 
 
-def identify(product, scope, kind, store_id):
+def identify(product, scope, kind, store_id, units=None):
     """Conservative exact identity. A barcode lookup can return several variants."""
     code, weighted = product["retailer_item_code"], product["weighted"]
     if not isinstance(code, str) or not re.fullmatch(r"[0-9]{1,40}", code):
@@ -92,7 +100,7 @@ def identify(product, scope, kind, store_id):
         raise ValueError("Unverified GTIN in price input")
     label = identity_text(product["name"])
     maker = identity_text(product["manufacturer"])
-    base = base_quantity(product)
+    base = base_quantity(product, units)
     pack = number(product["quantity_in_package"])
     raw_pack = product.get("quantity_in_package_raw")
     amount = number(product["quantity"])
@@ -119,6 +127,15 @@ def identify(product, scope, kind, store_id):
     signature = [namespace, weighted, quantity, decimal_string(pack) if pack else None,
                  raw_pack, label, maker]
     ident = sha256(compact(signature).encode()).hexdigest()[:32]
+    # Continuity: if this record would have published under a different ID
+    # before the plural-spelling fix, carry that historical ID as a
+    # reversible alias. Historical purchases stay immutable; readers may
+    # resolve the old ID through this list, never the reverse silently.
+    previous_ids = []
+    if units is None and unit_key(product["quantity_unit"]) in PLURAL_UNIT_SPELLINGS:
+        legacy_id = identify(product, scope, kind, store_id, units=LEGACY_UNITS)[0]
+        if legacy_id != ident:
+            previous_ids = [legacy_id]
     # Scoped products keep the declared GTIN for barcode discovery only.
     metadata = {
         "id": ident, "gtin": claimed, "name": product["name"], "manufacturer": product["manufacturer"],
@@ -127,6 +144,7 @@ def identify(product, scope, kind, store_id):
         "identity_confidence": confidence,
         "local_code": None if share or legacy else code, "retailer": None if share else scope[0],
         "retailer_gln": None if share else scope[1], "store_id": store_id if confidence == "store_scoped" else None,
+        "previous_ids": previous_ids,
     }
     return ident, compact(signature), metadata
 
@@ -216,3 +234,17 @@ def inflate(body, limit=MAX_PLAIN):
 
 def unpacked(body, limit=MAX_PLAIN):
     return strict_json(inflate(body, limit))
+
+
+def identity_alias(product, scope, kind, store_id):
+    """Reversible old-to-new ID mapping for the Cycle 2 normalization fix.
+
+    Returns None when the published ID did not change. Unknown or
+    conflicting records stay scoped under both unit maps and get no alias
+    into a shared identity.
+    """
+    ident, _, metadata = identify(product, scope, kind, store_id)
+    if not metadata["previous_ids"]:
+        return None
+    return {"previous_id": metadata["previous_ids"][0], "id": ident,
+            "reason": "plural_unit_spelling", "reversible": True}
