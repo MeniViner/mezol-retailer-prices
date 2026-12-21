@@ -72,6 +72,19 @@ def describe(path, clock):
                     or not fresh(generated, clock) or not fresh(baseline, clock)
                     or datetime.fromisoformat(baseline) > datetime.fromisoformat(generated)):
                 raise ValueError('Regional archive metadata does not establish a fresh retailer release')
+            captures = details.get('source_provenance')
+            if captures is not None and (not isinstance(captures, list) or any(
+                    not isinstance(row, dict)
+                    or not isinstance(row.get('source_id'), str)
+                    or not re.fullmatch(r'[a-z][a-z0-9-]*:[a-z][a-z0-9-]*', row['source_id'])
+                    or row.get('kind') not in ('feed', 'stores')
+                    or not isinstance(row.get('filename'), str)
+                    or not isinstance(row.get('sha256'), str)
+                    or not DIGEST.fullmatch(row['sha256'])
+                    or _stamp(row.get('observed_at')) is None
+                    or _stamp(row['observed_at']) > datetime.fromisoformat(generated)
+                    for row in captures)):
+                raise ValueError('Regional archive source provenance is malformed')
             counts = regions[region]
             if (type(counts.get('resolved_stores')) is not int or counts['resolved_stores'] <= 0
                     or type(counts.get('unresolved_stores')) is not int or counts['unresolved_stores'] < 0
@@ -120,6 +133,83 @@ def manifest_bytes(regions):
                       separators=(',', ':'), sort_keys=True).encode()
 
 
+def _stamp(value):
+    if isinstance(value, str):
+        try:
+            time = datetime.fromisoformat(value)
+            if time.tzinfo is not None:
+                return time
+        except ValueError:
+            pass
+    return None
+
+
+def _valid_descriptor(name, descriptor):
+    if not WIRE_ID.fullmatch(name) or not isinstance(descriptor, dict):
+        return False
+    generated, baseline = _stamp(descriptor.get('generated_at')), _stamp(descriptor.get('price_baseline_at'))
+    return (set(descriptor) == {'sha256', 'bytes', 'generated_at', 'price_baseline_at',
+                                'resolved_stores', 'unresolved_stores'}
+            and isinstance(descriptor['sha256'], str) and DIGEST.fullmatch(descriptor['sha256'])
+            and type(descriptor['bytes']) is int and 0 < descriptor['bytes'] <= MAX_REGION_SIZE
+            and type(descriptor['resolved_stores']) is int and descriptor['resolved_stores'] > 0
+            and type(descriptor['unresolved_stores']) is int and descriptor['unresolved_stores'] >= 0
+            and generated is not None and baseline is not None and baseline <= generated)
+
+
+def _valid_provenance_row(name, row, descriptor, checked):
+    """Bind every sidecar claim to the immutable descriptor.
+
+    A sidecar can never extend validity, invent freshness, or hide a
+    failure: valid_until is recomputed from the descriptor baseline,
+    freshness is recomputed at checked_at, and attempt/failure/history
+    claims must be internally consistent.
+    """
+    if not isinstance(row, dict) or not WIRE_ID.fullmatch(name):
+        return False
+    source_id = row.get('source_id')
+    if source_id is not None and not (isinstance(source_id, str)
+                                      and re.fullmatch(r'[a-z][a-z0-9-]*:[a-z][a-z0-9-]*', source_id)):
+        return False
+    attempt, failure = row.get('attempt_status'), row.get('failure_code')
+    if attempt not in ('verified', 'unavailable', 'held_newer', 'not_attempted'):
+        return False
+    if attempt in ('verified', 'not_attempted'):
+        if failure is not None:
+            return False
+    elif not (isinstance(failure, str) and re.fullmatch(r'[a-z][a-z0-9_]*', failure)):
+        return False
+    history = row.get('history')
+    if (not isinstance(history, dict) or set(history) != {'status', 'events'}
+            or history['status'] not in ('loaded', 'not_loaded', 'unknown')
+            or (history['status'] == 'loaded') != (type(history['events']) is int
+                                                   and history['events'] >= 0)):
+        return False
+    direct = row.get('last_direct_success_at')
+    if direct is not None and (_stamp(direct) is None or _stamp(direct) > checked):
+        return False
+    provenance_status = row.get('provenance_status')
+    if provenance_status is not None and provenance_status not in (
+            'verified', 'partial', 'unknown', 'invalid'):
+        return False
+    if provenance_status == 'invalid' and (direct is not None
+                                           or history != {'status': 'unknown', 'events': None}):
+        return False
+    if not descriptor:
+        return (row.get('archive_sha256') is None and row.get('generated_at') is None
+                and row.get('source_published_at') is None and row.get('valid_until') is None
+                and row.get('freshness') == 'missing')
+    baseline, generated = _stamp(descriptor['price_baseline_at']), _stamp(descriptor['generated_at'])
+    valid_until = baseline + PRICE_AGE
+    freshness = ('unknown' if generated > checked
+                 else 'expired' if checked > valid_until else 'within_validity_window')
+    return (row.get('archive_sha256') == descriptor['sha256']
+            and row.get('generated_at') == descriptor['generated_at']
+            and row.get('source_published_at') == descriptor['price_baseline_at']
+            and _stamp(row.get('valid_until')) == valid_until
+            and row.get('freshness') == freshness)
+
+
 def parse_manifest(content, expected=None):
     observed = strict_json(content)
     digest = sha256(content).hexdigest()
@@ -130,19 +220,20 @@ def parse_manifest(content, expected=None):
     # The publication wire format remains v2. Extra shadow metadata can never
     # supply archive descriptors or loosen the publication gate.
     regions = observed['regions']
+    if not regions or any(not _valid_descriptor(name, descriptor)
+                          for name, descriptor in regions.items()):
+        raise ValueError('Malformed regional partition descriptor')
     if 'partition_provenance_v1' in observed:
         proof = observed['partition_provenance_v1']
         source = sha256(manifest_bytes(regions)).hexdigest()
+        checked = _stamp(proof.get('checked_at')) if isinstance(proof, dict) else None
         if (not isinstance(proof, dict) or proof.get('schema_version') != 1
                 or proof.get('release_id') != source or not isinstance(proof.get('partitions'), dict)
+                or checked is None
                 or not regions.keys() <= proof['partitions'].keys()):
             raise ValueError('Unbound partition provenance')
         for name, row in proof['partitions'].items():
-            descriptor = regions.get(name, {})
-            if (not isinstance(row, dict) or row.get('archive_sha256') != descriptor.get('sha256')
-                    or row.get('generated_at') != descriptor.get('generated_at')
-                    or row.get('source_published_at') != descriptor.get('price_baseline_at')
-                    or (not descriptor and row.get('freshness') != 'missing')):
+            if not _valid_provenance_row(name, row, regions.get(name), checked):
                 raise ValueError('Unbound partition provenance row')
     return digest, regions
 

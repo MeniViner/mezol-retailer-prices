@@ -19,15 +19,21 @@ def timestamp(value):
 
 
 def archive_provenance(path, descriptor, source):
-    """Extract optional metadata from a ZIP whose bytes the caller already verified."""
+    """Extract metadata from a ZIP whose bytes the caller already verified.
+
+    Corrupt archive metadata is explicit invalid provenance, never a
+    silent empty claim that downstream code could read as verified.
+    """
+    invalid = {'provenance_status': 'invalid', 'last_direct_success_at': None,
+               'history': {'status': 'unknown', 'events': None}}
     try:
         with ZipFile(path) as archive:
             details = read_metadata(archive, 'retailer-release.json')
             manifest = read_metadata(archive, MANIFEST)
     except (BadZipFile, OSError, ValueError, KeyError):
-        return {}
+        return invalid
     if not isinstance(details, dict) or not isinstance(manifest, dict):
-        return {}
+        return invalid
     generated = timestamp(descriptor['generated_at'])
     captures = details.get('source_provenance')
     direct = []
@@ -43,6 +49,7 @@ def archive_provenance(path, descriptor, source):
     events = details.get('history_events')
     history_status = 'loaded' if history_loaded is True else 'not_loaded' if history_loaded is False else 'unknown'
     return {
+        'provenance_status': 'verified' if direct or history_status != 'unknown' else 'partial',
         'last_direct_success_at': max(direct)[1] if direct else None,
         'history': {
             'status': history_status,
@@ -69,7 +76,13 @@ def partition_row(descriptor, clock, *, source, attempt, evidence, attempted_evi
         freshness = 'expired' if clock > valid_until else 'within_validity_window'
     direct = [value for proof in (evidence, attempted_evidence)
               if (value := proof.get('last_direct_success_at')) is not None]
+    statuses = [proof.get('provenance_status') for proof in (evidence, attempted_evidence)]
+    provenance_status = ('invalid' if 'invalid' in statuses
+                         else evidence.get('provenance_status', 'unknown'))
+    if provenance_status == 'invalid':
+        direct = []
     return {
+        'provenance_status': provenance_status,
         'source_id': source,
         'archive_sha256': descriptor['sha256'] if descriptor else None,
         'generated_at': descriptor['generated_at'] if descriptor else None,
@@ -79,5 +92,6 @@ def partition_row(descriptor, clock, *, source, attempt, evidence, attempted_evi
         'attempt_status': attempt.get('status', 'not_attempted'),
         'failure_code': attempt.get('reason'),
         'last_direct_success_at': max(direct, key=timestamp, default=None),
-        'history': evidence.get('history', {'status': 'unknown', 'events': None}),
+        'history': ({'status': 'unknown', 'events': None} if provenance_status == 'invalid'
+                    else evidence.get('history', {'status': 'unknown', 'events': None})),
     }

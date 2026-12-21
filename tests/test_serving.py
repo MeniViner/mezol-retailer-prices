@@ -196,13 +196,21 @@ class ServingTest(unittest.TestCase):
         self.assertIs(reply["stores"][OTHER]["audit"]["retained"], True)
         listed = reply["lines"][0]["stores"][OTHER]
         self.assertEqual((listed["price_cents"], listed["freshness"]["status"]), (800, "stale"))
+        self.assertEqual((listed["current_eligible"], listed["eligibility_reason"]), (False, "stale"))
+        self.assertIsNone(listed["line_total_cents"])
+        self.assertIsNone(listed["checkout_estimate_cents"])
+        self.assertEqual(listed["historical_line_total_cents"], 800)
+        self.assertFalse(reply["comparisons"][OTHER]["complete"])
+        self.assertIsNone(reply["comparisons"][OTHER]["shelf_total_cents"])
+        self.assertIn("stale", reply["comparisons"][OTHER]["incomplete_reasons"])
         self.assertEqual(listed["promotion_status"], "feed_not_loaded")
         missing = reply["lines"][0]["stores"][EMPTY]
         self.assertEqual((missing["price_status"], missing["price_cents"]), ("missing", None))
         self.assertEqual(missing["missing_reason"], "audit_unavailable")
         self.assertEqual(reply["lines"][0]["stores"][STORE]["missing_reason"], "not_in_snapshot")
         weight_offer = reply["lines"][1]["stores"][OTHER]
-        self.assertEqual((weight_offer["price_basis"], weight_offer["line_total_cents"]), ("kg", 340))
+        self.assertEqual((weight_offer["price_basis"], weight_offer["historical_line_total_cents"]), ("kg", 340))
+        self.assertIsNone(weight_offer["line_total_cents"])
         self.assertEqual(weight_offer["comparable_unit_price"], {"per": "kg", "price_cents": 679})
         self.assertEqual(weighted["local_code"], ITEM)
         self.assertIsNone(weighted["gtin"])
@@ -239,6 +247,19 @@ class ServingTest(unittest.TestCase):
         aged = quote(at="2026-12-12T12:00:00Z")
         self.assertEqual(aged["freshness"]["status"], "stale")
         self.assertEqual(aged["promotions"], [])
+        # A price that was current during the journey must not stay a
+        # current quote once stale, and changing quantity cannot resurrect
+        # the previous quote as current.
+        self.assertEqual((aged["current_eligible"], aged["line_total_cents"],
+                          aged["checkout_estimate_cents"]), (False, None, None))
+        self.assertEqual(aged["historical_line_total_cents"], 1800)
+        requoted = query.basket([{"product_id": current["id"], "quantity": 3}], ["south"],
+                                store_ids=[STORE], at="2026-12-12T12:00:00Z")
+        cell = requoted["lines"][0]["stores"][STORE]
+        self.assertEqual((cell["current_eligible"], cell["line_total_cents"]), (False, None))
+        self.assertEqual(cell["historical_line_total_cents"], 2700)
+        self.assertFalse(requoted["comparisons"][STORE]["complete"])
+        self.assertIsNone(requoted["comparisons"][STORE]["checkout_estimate_cents"])
         history = query.history(current["id"], ["south"])
         self.assertEqual(len(history["events"]), 1)
         self.assertEqual((history["events"][0]["before"]["price_cents"],

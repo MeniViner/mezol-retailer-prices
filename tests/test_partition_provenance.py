@@ -188,7 +188,7 @@ def test_partial_commit_exposes_expired_retained_partition_without_renewing_it(
                           (report['regions'][SHUF], 'resolved_stores')]:
         original_value = target[field]
         target[field] = '0' * 64
-        with pytest.raises(ValueError, match='Unbound'):
+        with pytest.raises(ValueError, match='Unbound|Malformed'):
             runner.write_shadow_manifest(shadow, report)
         target[field] = original_value
     assert json.loads(shadow.read_bytes()) == active | {'partition_provenance_v1': sidecar}
@@ -202,7 +202,9 @@ def test_partial_commit_exposes_expired_retained_partition_without_renewing_it(
     monkeypatch.setattr(runner, 'collect', recovered)
     result = runner.refresh(['carrefour'], KEY)
     row = result['partition_provenance_v1']['partitions'][CARREFOUR]
-    assert result['refresh_status'] == 'complete'
+    assert result['refresh_status'] == 'restricted_complete'
+    assert result['refresh_scope'] == 'restricted'
+    assert UNKNOWN in result['unavailable_partitions']
     assert result['regions'][SHUF] == active['regions'][SHUF]
     assert row['history'] == {'status': 'not_loaded', 'events': None}
     assert row['freshness'] == 'within_validity_window'
@@ -268,7 +270,7 @@ def test_rollback_is_selective_and_cannot_restore_expired_or_missing_predecessor
 
 
 @pytest.mark.parametrize('status,scheduled,expected', [
-    ('complete', True, 0), ('failed', True, 1), ('partial', False, 2), ('partial', True, 0)])
+    ('complete', True, 0), ('restricted_complete', True, 0), ('restricted_complete', False, 0), ('failed', True, 1), ('partial', False, 2), ('partial', True, 0)])
 def test_scheduler_partial_exit(modules, capsys, status, scheduled, expected):
     runner, _ = modules
     report = {'refresh_status': status, 'publication': 'committed', 'release_id': KEY,
@@ -278,3 +280,44 @@ def test_scheduler_partial_exit(modules, capsys, status, scheduled, expected):
     if scheduled and status == 'partial':
         for bad in [{'release_id': 'invalid'}, {'publication': 'invalid'}, {'outcomes': {}}]:
             assert runner.refresh_exit(report | bad, scheduled=True) == 2
+
+
+def test_sidecar_cannot_extend_validity_or_hide_failure(modules, tmp_path):
+    runner, publisher = modules
+    archive = snapshot(tmp_path / 'a.zip', SHUF, CLOCK - timedelta(hours=4), CLOCK, history=True)
+    _, descriptor = publisher.describe(archive, CLOCK)
+    from partition_provenance import partition_row
+    row = partition_row(descriptor, CLOCK, source='shufersal:shufersal',
+                        attempt={'status': 'unavailable', 'reason': 'transport'},
+                        evidence={}, attempted_evidence={})
+    doc = {'schema': 2, 'regions': {SHUF: descriptor}}
+    release = sha256(publisher.manifest_bytes(doc['regions'])).hexdigest()
+    doc['partition_provenance_v1'] = {'schema_version': 1, 'release_id': release,
+                                      'checked_at': CLOCK.isoformat(),
+                                      'partitions': {SHUF: row}}
+    assert publisher.parse_manifest(json.dumps(doc).encode())[1] == doc['regions']
+    for mutate in (
+            lambda r: r.update(valid_until=(CLOCK + timedelta(days=30)).isoformat()),
+            lambda r: r.update(freshness='expired'),
+            lambda r: r.update(attempt_status='verified'),
+            lambda r: r.update(failure_code=None),
+            lambda r: r.update(last_direct_success_at=(CLOCK + timedelta(hours=1)).isoformat()),
+            lambda r: r.update(source_id='not a source'),
+            lambda r: r.update(history={'status': 'loaded', 'events': None})):
+        tampered = json.loads(json.dumps(doc))
+        mutate(tampered['partition_provenance_v1']['partitions'][SHUF])
+        with pytest.raises(ValueError, match='Unbound'):
+            publisher.parse_manifest(json.dumps(tampered).encode())
+
+
+def test_corrupt_archive_provenance_is_explicitly_invalid(modules, tmp_path):
+    from partition_provenance import archive_provenance, partition_row
+    broken = tmp_path / 'broken.zip'
+    broken.write_bytes(b'not a zip')
+    proof = archive_provenance(broken, {'generated_at': CLOCK.isoformat()}, 'shufersal:shufersal')
+    assert proof['provenance_status'] == 'invalid'
+    assert proof['last_direct_success_at'] is None
+    row = partition_row(None, CLOCK, source='shufersal:shufersal', attempt={},
+                        evidence=proof, attempted_evidence={})
+    assert row['provenance_status'] == 'invalid'
+    assert row['history'] == {'status': 'unknown', 'events': None}

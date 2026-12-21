@@ -164,8 +164,11 @@ def refresh(selected, key, *, sync_good_pharm=False):
         regions = publication['regions']
         checked_at = datetime.now(timezone.utc)
         attempts = {outcome['partition']: outcome for outcome in outcomes.values()}
+        configured = {partition for name, (_, partition, _) in SOURCES.items()}
+        if sync_good_pharm:
+            configured.add(PHARMACY[1])
         rows = {}
-        for partition in regions.keys() | attempts.keys():
+        for partition in regions.keys() | attempts.keys() | configured:
             name, source = known.get(partition, (None, None))
             descriptor = regions.get(partition)
             attempt = attempts.get(partition, {})
@@ -182,9 +185,25 @@ def refresh(selected, key, *, sync_good_pharm=False):
                                             evidence=released_proof, attempted_evidence=attempted_proof)
 
         failed = sum(outcome['status'] != 'verified' for outcome in outcomes.values())
-        status = 'failed' if failed == len(outcomes) else 'partial' if failed else 'complete'
+        # A restricted refresh can never claim an unqualified complete
+        # configured-source result, even when every selected source verifies.
+        restricted = set(selected) != set(SOURCES)
+        unavailable = sorted(partition for partition in configured
+                             if partition not in regions
+                             or attempts.get(partition, {}).get('status') in ('unavailable', 'held_newer'))
+        if failed == len(outcomes):
+            status = 'failed'
+        elif failed or unavailable and not restricted:
+            status = 'partial'
+        elif restricted:
+            status = 'restricted_complete'
+        else:
+            status = 'complete'
         return {
             **publication, 'outcomes': outcomes, 'refresh_status': status,
+            'refresh_scope': 'restricted' if restricted else 'complete_configured',
+            'selected_sources': list(selected), 'configured_sources': list(SOURCES),
+            'unavailable_partitions': unavailable,
             'publication': 'unchanged' if publication['release_id'] == release else 'committed',
             'partition_provenance_v1': {
                 'schema_version': 1, 'release_id': publication['release_id'],
@@ -208,7 +227,7 @@ def write_shadow_manifest(path, result):
 def refresh_exit(result, *, scheduled):
     status = result['refresh_status']
     if status != 'partial' or not scheduled:
-        return {'complete': 0, 'failed': 1, 'partial': 2}[status]
+        return {'complete': 0, 'restricted_complete': 0, 'failed': 1, 'partial': 2}[status]
     outcomes = result['outcomes'].values()
     if (result['publication'] not in ('committed', 'unchanged')
             or not DIGEST.fullmatch(result['release_id'])
