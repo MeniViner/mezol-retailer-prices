@@ -10,7 +10,12 @@ from object_storage.backends import IntegrityError, sha256
 from object_storage.releases import encode
 
 from serving.build import build
-from serving.model import MANIFEST, bucket, identify, packed, price_path, promo_path, promo_shard_path, store_path
+from serving.model import (
+    LEGACY_UNITS, MANIFEST, base_quantity, bucket, catalog_path, comparable_price, identify,
+    identity_alias, merged_metadata, packed, price_path, promo_path, unpacked,
+    validated_previous_ids,
+    promo_shard_path, store_path,
+)
 from serving.query import DirectoryReader, Engine, ReleaseReader
 from serving.sources import Sources, load
 from test_incremental import GLN, ITEM, SCOPE, item, promotion, source, xml
@@ -191,13 +196,21 @@ class ServingTest(unittest.TestCase):
         self.assertIs(reply["stores"][OTHER]["audit"]["retained"], True)
         listed = reply["lines"][0]["stores"][OTHER]
         self.assertEqual((listed["price_cents"], listed["freshness"]["status"]), (800, "stale"))
+        self.assertEqual((listed["current_eligible"], listed["eligibility_reason"]), (False, "stale"))
+        self.assertIsNone(listed["line_total_cents"])
+        self.assertIsNone(listed["checkout_estimate_cents"])
+        self.assertEqual(listed["historical_line_total_cents"], 800)
+        self.assertFalse(reply["comparisons"][OTHER]["complete"])
+        self.assertIsNone(reply["comparisons"][OTHER]["shelf_total_cents"])
+        self.assertIn("stale", reply["comparisons"][OTHER]["incomplete_reasons"])
         self.assertEqual(listed["promotion_status"], "feed_not_loaded")
         missing = reply["lines"][0]["stores"][EMPTY]
         self.assertEqual((missing["price_status"], missing["price_cents"]), ("missing", None))
         self.assertEqual(missing["missing_reason"], "audit_unavailable")
         self.assertEqual(reply["lines"][0]["stores"][STORE]["missing_reason"], "not_in_snapshot")
         weight_offer = reply["lines"][1]["stores"][OTHER]
-        self.assertEqual((weight_offer["price_basis"], weight_offer["line_total_cents"]), ("kg", 340))
+        self.assertEqual((weight_offer["price_basis"], weight_offer["historical_line_total_cents"]), ("kg", 340))
+        self.assertIsNone(weight_offer["line_total_cents"])
         self.assertEqual(weight_offer["comparable_unit_price"], {"per": "kg", "price_cents": 679})
         self.assertEqual(weighted["local_code"], ITEM)
         self.assertIsNone(weighted["gtin"])
@@ -234,6 +247,19 @@ class ServingTest(unittest.TestCase):
         aged = quote(at="2026-12-12T12:00:00Z")
         self.assertEqual(aged["freshness"]["status"], "stale")
         self.assertEqual(aged["promotions"], [])
+        # A price that was current during the journey must not stay a
+        # current quote once stale, and changing quantity cannot resurrect
+        # the previous quote as current.
+        self.assertEqual((aged["current_eligible"], aged["line_total_cents"],
+                          aged["checkout_estimate_cents"]), (False, None, None))
+        self.assertEqual(aged["historical_line_total_cents"], 1800)
+        requoted = query.basket([{"product_id": current["id"], "quantity": 3}], ["south"],
+                                store_ids=[STORE], at="2026-12-12T12:00:00Z")
+        cell = requoted["lines"][0]["stores"][STORE]
+        self.assertEqual((cell["current_eligible"], cell["line_total_cents"]), (False, None))
+        self.assertEqual(cell["historical_line_total_cents"], 2700)
+        self.assertFalse(requoted["comparisons"][STORE]["complete"])
+        self.assertIsNone(requoted["comparisons"][STORE]["checkout_estimate_cents"])
         history = query.history(current["id"], ["south"])
         self.assertEqual(len(history["events"]), 1)
         self.assertEqual((history["events"][0]["before"]["price_cents"],
@@ -265,6 +291,136 @@ class ServingTest(unittest.TestCase):
         self.assertNotEqual(identity(unknown), identity(unknown, SCOPE, OTHER))
         with self.assertRaisesRegex(ValueError, "Unverified GTIN"):
             identity(dict(value, weighted=True))
+
+    def test_plural_unit_spellings_keep_package_evidence_across_retailers(self):
+        # The app-side identity and catalog maps already recognize גרמים,
+        # ליטרים and יחי. Publication must not drop that evidence: the same
+        # trade item reported with a plural unit joins the singular report
+        # from another retailer and keeps its comparable unit price.
+        value = next(row["value"]["product"] for row in self.c_doc["records"] if row["family"] == "price")
+        alt_scope = ["laib:victory", "7290696200003", "1", "41"]
+        other = "mezol:store:v1:7290696200003:1:41"
+        for plural, singular in (
+            (dict(value, quantity="1", quantity_unit="ליטרים"),
+             dict(value, quantity="1000", quantity_unit="מל")),
+            (dict(value, quantity="500", quantity_unit="גרמים"),
+             dict(value, quantity="0.5", quantity_unit="קילוגרם")),
+            (dict(value, quantity="1", quantity_unit="יחי"),
+             dict(value, quantity="1", quantity_unit="יחידה")),
+        ):
+            with self.subTest(unit=plural["quantity_unit"]):
+                ident, _, metadata = identify(plural, SCOPE, "incremental", STORE)
+                self.assertEqual(ident, identify(singular, alt_scope, "incremental", other)[0])
+                self.assertEqual(metadata["identity_confidence"], "gtin_package_reported")
+                self.assertIsNone(metadata["local_code"])
+                self.assertEqual(base_quantity(plural), base_quantity(singular))
+                self.assertEqual(comparable_price(plural, 590), comparable_price(singular, 590))
+                self.assertIsNotNone(comparable_price(plural, 590))
+        # An unrecognized unit still abstains, and a plural unit never
+        # turns a multipack into a comparable single package.
+        unknown = dict(value, quantity="1", quantity_unit="??")
+        ident, _, metadata = identify(unknown, SCOPE, "incremental", STORE)
+        self.assertEqual(metadata["identity_confidence"], "store_scoped")
+        self.assertNotEqual(ident, identify(unknown, alt_scope, "incremental", other)[0])
+        self.assertIsNone(comparable_price(unknown, 590))
+        multipack = dict(value, quantity="500", quantity_unit="גרמים", quantity_in_package="6")
+        self.assertIsNone(comparable_price(multipack, 590))
+        self.assertNotEqual(
+            identify(multipack, SCOPE, "incremental", STORE)[0],
+            identify(dict(value, quantity="500", quantity_unit="גרם"), SCOPE, "incremental", STORE)[0],
+        )
+
+    def test_plural_fix_replay_and_identity_continuity(self):
+        # Before/after replay of one immutable fixture capture: identical
+        # raw records, publisher unit map before (LEGACY_UNITS, pre-925385e)
+        # and after (current UNITS). Fixture evidence, not real-data coverage.
+        value = next(row["value"]["product"] for row in self.c_doc["records"] if row["family"] == "price")
+        alt_scope = ["laib:victory", "7290696200003", "1", "41"]
+        other = "mezol:store:v1:7290696200003:1:41"
+        capture = [
+            (dict(value, quantity="1", quantity_unit="ליטרים"), SCOPE, STORE),
+            (dict(value, quantity="1000", quantity_unit="מל"), alt_scope, other),
+            (dict(value, quantity="500", quantity_unit="גרמים"), SCOPE, STORE),
+            (dict(value, quantity="0.5", quantity_unit="קילוגרם"), alt_scope, other),
+            (dict(value, quantity="1", quantity_unit="יחי"), SCOPE, STORE),
+            (dict(value, quantity="1", quantity_unit="יחידה"), alt_scope, other),
+            (dict(value, quantity="1", quantity_unit="??"), SCOPE, STORE),
+        ]
+        def replay(units):
+            rows = []
+            for product, scope, store in capture:
+                ident, _, metadata = identify(product, scope, "incremental", store, units=units)
+                rows.append({"id": ident, "confidence": metadata["identity_confidence"],
+                             "unit": product["quantity_unit"],
+                             "comparable": comparable_price(product, 590) if units is None else None,
+                             "previous_ids": metadata["previous_ids"]})
+            return rows
+        before, after = replay(LEGACY_UNITS), replay(None)
+        # Denominators: 7 records, 3 plural spellings, 3 singular equivalents,
+        # 1 unknown unit. Before: plurals store-scoped, no shared groups.
+        self.assertEqual([r["confidence"] for r in before].count("store_scoped"), 4)
+        self.assertEqual(len({r["id"] for r in before}), 7)
+        # After: each plural joins its singular equivalent cross-retailer.
+        self.assertEqual([r["confidence"] for r in after].count("store_scoped"), 1)
+        for plural_index, singular_index in ((0, 1), (2, 3), (4, 5)):
+            self.assertEqual(after[plural_index]["id"], after[singular_index]["id"])
+            self.assertIsNotNone(after[plural_index]["comparable"])
+            # Continuity: the historical store-scoped ID is carried as a
+            # reversible alias, so saved references resolve instead of orphaning.
+            self.assertEqual(after[plural_index]["previous_ids"], [before[plural_index]["id"]])
+            alias = identity_alias(capture[plural_index][0], capture[plural_index][1],
+                                   "incremental", capture[plural_index][2])
+            self.assertEqual(alias, {"previous_id": before[plural_index]["id"],
+                                     "id": after[plural_index]["id"],
+                                     "reason": "plural_unit_spelling", "reversible": True})
+            # Rollback: republishing with the legacy map reproduces the old ID.
+            self.assertEqual(identify(capture[plural_index][0], capture[plural_index][1],
+                                      "incremental", capture[plural_index][2],
+                                      units=LEGACY_UNITS)[0], before[plural_index]["id"])
+        # Singular and unknown records did not change identity; unknown stays
+        # scoped and gets no alias into a shared identity.
+        for index in (1, 3, 5, 6):
+            self.assertEqual(before[index]["id"], after[index]["id"])
+            self.assertEqual(after[index]["previous_ids"], [])
+            self.assertIsNone(identity_alias(capture[index][0], capture[index][1],
+                                             "incremental", capture[index][2]))
+
+    def test_alias_union_survives_canonical_metadata_merge(self):
+        # Two records merging into one canonical ID, each carrying a
+        # distinct historical ID: neither alias may be discarded by the
+        # deterministic metadata merge (the old min(metadata) defect).
+        ident, old_a, old_b = "a" * 32, "b" * 32, "c" * 32
+        left = {"id": ident, "name": "חלב", "previous_ids": [old_a]}
+        right = {"id": ident, "name": "חלב בקרטון", "previous_ids": [old_b, old_a]}
+        merged = merged_metadata(left, right)
+        self.assertEqual(merged["previous_ids"], [old_a, old_b])
+        self.assertEqual(merged_metadata(right, left)["previous_ids"], [old_a, old_b])
+        # Invalid, self-referential, or cross-product aliases fail closed.
+        for bad in ({"id": ident, "previous_ids": ["not-an-id"]},
+                    {"id": ident, "previous_ids": [ident]},
+                    {"id": ident, "previous_ids": "b" * 32}):
+            with self.assertRaises(ValueError):
+                validated_previous_ids(bad)
+        with self.assertRaises(ValueError):
+            merged_metadata(left, {"id": "d" * 32, "previous_ids": []})
+
+    def test_build_publishes_historical_alias_index(self):
+        # Make the incremental record a plural-spelling record so its
+        # pre-fix store-scoped ID must be carried and indexed.
+        for record in self.c_doc["records"]:
+            if record["family"] == "price":
+                record["value"]["product"]["quantity_unit"] = "ליטרים"
+        save(self.c_path, self.c_doc)
+        self.assemble(compact_search=True)
+        value = next(row["value"]["product"] for row in self.c_doc["records"]
+                     if row["family"] == "price")
+        ident, _, metadata = identify(value, SCOPE, "incremental", STORE)
+        [previous] = metadata["previous_ids"]
+        shard = self.output / catalog_path("aliases", bucket(previous))
+        entry = unpacked(shard.read_bytes())[previous]
+        self.assertEqual(entry["id"], ident)
+        self.assertIn(previous, entry["previous_ids"])
+        self.assertTrue(entry["reversible"])
 
     def test_build_determinism_and_verified_d_release(self):
         summary = self.assemble()

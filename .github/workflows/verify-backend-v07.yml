@@ -1,7 +1,7 @@
 name: Reader and release safety
 on:
   pull_request:
-    branches: [codex/mezol-data-engine-integration, codex/mezol-v07-data, codex/mezol-cloud-publication, main]
+    branches: [codex/mezol-data-engine-integration, codex/mezol-v07-data, codex/mezol-cloud-publication, codex/mezol-partitioned-cloud, main]
 permissions:
   contents: read
 jobs:

@@ -41,13 +41,17 @@ export async function boundedBody(request, limit) {
 const etag = snapshot => '"' + (snapshot?.id ?? 'empty') + '"';
 const slotKey = slot => 'regional/slots/' + slot;
 const validDate = value => typeof value === 'string' && iso.test(value) && Number.isFinite(Date.parse(value));
-const count = (value, minimum) => Number.isInteger(value) && value >= minimum && value <= 8192;
+const count = (value, minimum, maximum = 8192) => Number.isInteger(value) && value >= minimum && value <= maximum;
 const validArchive = value =>
   value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 6 &&
   digest.test(value.sha256 ?? '') && Number.isInteger(value.bytes) && value.bytes >= 1 &&
-  value.bytes <= maxArchiveBytes && count(value.resolved_stores, 1) && count(value.unresolved_stores, 0) &&
+  value.bytes <= maxArchiveBytes && count(value.resolved_stores, 1, 64) && count(value.unresolved_stores, 0) &&
   validDate(value.generated_at) && validDate(value.price_baseline_at) &&
-  Date.parse(value.price_baseline_at) <= Date.parse(value.generated_at);
+  Date.parse(value.price_baseline_at) <= Date.parse(value.generated_at) &&
+  // Future descriptors are never eligible; expired retained descriptors
+  // stay stageable so partial refresh can report them explicitly, and the
+  // reader blocks them by validity window.
+  Date.parse(value.generated_at) <= Date.now() + 900_000;
 
 function parseManifest(body) {
   const raw = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body);

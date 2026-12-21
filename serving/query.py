@@ -198,7 +198,9 @@ def price_result(raw_offer, store, product, promo_records, at, thresholds, quant
     if raw_offer is None:
         reason = store["price_coverage"] if store["price_coverage"] != "available" else "not_in_snapshot"
         return {"price_status": "missing", "missing_reason": reason, "price_cents": None,
-                "line_total_cents": None, "freshness": source_freshness,
+                "line_total_cents": None, "historical_line_total_cents": None,
+                "checkout_estimate_cents": None, "current_eligible": False,
+                "eligibility_reason": "missing", "freshness": source_freshness,
                 "promotion_status": "price_missing", "promotions": []}
     result = {key: value for key, value in raw_offer.items() if key != "promo_ids"}
     if store["data_kind"] == "pages":
@@ -210,10 +212,19 @@ def price_result(raw_offer, store, product, promo_records, at, thresholds, quant
             "retained": audit.get("retained"),
         })
     basis = result["price_basis"]
-    if basis == unit:
-        result["line_total_cents"] = rounded(Decimal(result["price_cents"]) * quantity)
-    else:
-        result["line_total_cents"] = None
+    # Only a fresh base price may contribute to a current quote. Aging,
+    # stale, future-suspicious and unknown observations stay visible as
+    # historical evidence with their original timestamp, but their totals
+    # must never make a basket look currently complete.
+    current_eligible = source_freshness["status"] == "fresh" and basis == unit
+    historical_total = (rounded(Decimal(result["price_cents"]) * quantity)
+                        if basis == unit else None)
+    result["historical_line_total_cents"] = historical_total
+    result["line_total_cents"] = historical_total if current_eligible else None
+    result["current_eligible"] = current_eligible
+    result["eligibility_reason"] = ("fresh" if current_eligible else
+                                    source_freshness["status"] if basis == unit
+                                    else "basis_unverified_or_mismatched")
     baseline = store["promotion_baseline_at"]
     promo_freshness = freshness(baseline, at, thresholds)
     promos = []
@@ -247,7 +258,8 @@ def price_result(raw_offer, store, product, promo_records, at, thresholds, quant
             "quantity_status": "supported" if basis == unit else "basis_unverified_or_mismatched",
             "promotion_status": promo_status, "promotion_freshness": promo_freshness, "promotions": promos,
             "selected_promotion_id": winner["terms"]["promotion_id"] if winner else None,
-            "checkout_estimate_cents": winner["offer_total_cents"] if winner else result["line_total_cents"]}
+            "checkout_estimate_cents": (winner["offer_total_cents"] if winner
+                                        else result["line_total_cents"]) if current_eligible else None}
 
 
 class Engine:
@@ -509,9 +521,13 @@ class Engine:
         comparisons = {}
         for key in stores:
             cells = [line["stores"][key] for line in result]
-            complete = all(cell["line_total_cents"] is not None for cell in cells)
+            complete = all(cell["current_eligible"] and cell["line_total_cents"] is not None
+                           for cell in cells)
             comparisons[key] = {
                 "complete": complete,
+                "eligible_lines": sum(cell["current_eligible"] for cell in cells),
+                "incomplete_reasons": sorted({cell["eligibility_reason"] for cell in cells
+                                              if not cell["current_eligible"]}),
                 "shelf_total_cents": sum(cell["line_total_cents"] for cell in cells) if complete else None,
                 "checkout_estimate_cents": sum(cell["checkout_estimate_cents"] for cell in cells) if complete else None,
                 "stacking": "one_offer_per_line",
