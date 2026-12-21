@@ -10,7 +10,10 @@ from object_storage.backends import IntegrityError, sha256
 from object_storage.releases import encode
 
 from serving.build import build
-from serving.model import MANIFEST, bucket, identify, packed, price_path, promo_path, promo_shard_path, store_path
+from serving.model import (
+    MANIFEST, base_quantity, bucket, comparable_price, identify, packed, price_path, promo_path,
+    promo_shard_path, store_path,
+)
 from serving.query import DirectoryReader, Engine, ReleaseReader
 from serving.sources import Sources, load
 from test_incremental import GLN, ITEM, SCOPE, item, promotion, source, xml
@@ -265,6 +268,44 @@ class ServingTest(unittest.TestCase):
         self.assertNotEqual(identity(unknown), identity(unknown, SCOPE, OTHER))
         with self.assertRaisesRegex(ValueError, "Unverified GTIN"):
             identity(dict(value, weighted=True))
+
+    def test_plural_unit_spellings_keep_package_evidence_across_retailers(self):
+        # The app-side identity and catalog maps already recognize גרמים,
+        # ליטרים and יחי. Publication must not drop that evidence: the same
+        # trade item reported with a plural unit joins the singular report
+        # from another retailer and keeps its comparable unit price.
+        value = next(row["value"]["product"] for row in self.c_doc["records"] if row["family"] == "price")
+        alt_scope = ["laib:victory", "7290696200003", "1", "41"]
+        other = "mezol:store:v1:7290696200003:1:41"
+        for plural, singular in (
+            (dict(value, quantity="1", quantity_unit="ליטרים"),
+             dict(value, quantity="1000", quantity_unit="מל")),
+            (dict(value, quantity="500", quantity_unit="גרמים"),
+             dict(value, quantity="0.5", quantity_unit="קילוגרם")),
+            (dict(value, quantity="1", quantity_unit="יחי"),
+             dict(value, quantity="1", quantity_unit="יחידה")),
+        ):
+            with self.subTest(unit=plural["quantity_unit"]):
+                ident, _, metadata = identify(plural, SCOPE, "incremental", STORE)
+                self.assertEqual(ident, identify(singular, alt_scope, "incremental", other)[0])
+                self.assertEqual(metadata["identity_confidence"], "gtin_package_reported")
+                self.assertIsNone(metadata["local_code"])
+                self.assertEqual(base_quantity(plural), base_quantity(singular))
+                self.assertEqual(comparable_price(plural, 590), comparable_price(singular, 590))
+                self.assertIsNotNone(comparable_price(plural, 590))
+        # An unrecognized unit still abstains, and a plural unit never
+        # turns a multipack into a comparable single package.
+        unknown = dict(value, quantity="1", quantity_unit="??")
+        ident, _, metadata = identify(unknown, SCOPE, "incremental", STORE)
+        self.assertEqual(metadata["identity_confidence"], "store_scoped")
+        self.assertNotEqual(ident, identify(unknown, alt_scope, "incremental", other)[0])
+        self.assertIsNone(comparable_price(unknown, 590))
+        multipack = dict(value, quantity="500", quantity_unit="גרמים", quantity_in_package="6")
+        self.assertIsNone(comparable_price(multipack, 590))
+        self.assertNotEqual(
+            identify(multipack, SCOPE, "incremental", STORE)[0],
+            identify(dict(value, quantity="500", quantity_unit="גרם"), SCOPE, "incremental", STORE)[0],
+        )
 
     def test_build_determinism_and_verified_d_release(self):
         summary = self.assemble()

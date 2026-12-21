@@ -37,10 +37,15 @@ def unit_key(value):
 
 UNITS = {
     **dict.fromkeys(("קג", "קילו", "קילוגרם", "kg", "kilogram"), ("kg", "1")),
-    **dict.fromkeys(("גרם", "גר", "ג", "g", "gr", "gram"), ("kg", ".001")),
-    **dict.fromkeys(("ליטר", "ל", "l", "liter"), ("l", "1")),
+    # Plural spellings the app-side identity and catalog maps already
+    # recognize. Without them here, a retailer reporting גרמים, ליטרים or
+    # יחי loses base quantity at publication: store-scoped identity, no
+    # comparable unit price and no package witness, even though the raw
+    # quantity and unit were present upstream.
+    **dict.fromkeys(("גרם", "גרמים", "גר", "ג", "g", "gr", "gram"), ("kg", ".001")),
+    **dict.fromkeys(("ליטר", "ליטרים", "ל", "l", "liter"), ("l", "1")),
     **dict.fromkeys(("מל", "מיליליטר", "ml"), ("l", ".001")),
-    **dict.fromkeys(("יח", "יחידה", "יחידות", "unit", "units"), ("unit", "1")),
+    **dict.fromkeys(("יח", "יחי", "יחידה", "יחידות", "unit", "units"), ("unit", "1")),
 }
 
 
