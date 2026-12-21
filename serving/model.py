@@ -236,6 +236,41 @@ def unpacked(body, limit=MAX_PLAIN):
     return strict_json(inflate(body, limit))
 
 
+def validated_previous_ids(metadata, ident=None):
+    """Deterministic, validated historical-ID aliases for one product.
+
+    Aliases are continuity evidence only: each must be a well-formed v1
+    product ID distinct from the current ID. Anything else is a corrupt
+    or unsupported transition and fails closed instead of being dropped.
+    """
+    ident = metadata.get("id") if ident is None else ident
+    values = metadata.get("previous_ids", [])
+    if not isinstance(values, list) or any(
+            not isinstance(value, str) or not PRODUCT.fullmatch(value) or value == ident
+            for value in values):
+        raise ValueError("Invalid previous product ID alias")
+    return sorted(set(values))
+
+
+def merged_metadata(existing, incoming):
+    """Merge duplicate canonical records without losing identity aliases.
+
+    The descriptive base stays deterministic (lexicographically smallest
+    encoding, as before), but previous_ids are unioned across every
+    contributing record. The old min(metadata) merge could silently
+    discard a historical ID carried by the losing record, orphaning
+    saved references that pointed at it.
+    """
+    if existing.get("id") != incoming.get("id"):
+        raise ValueError("Cannot merge metadata for different products")
+    aliases = sorted(set(validated_previous_ids(existing))
+                     | set(validated_previous_ids(incoming)))
+    base = min((existing, incoming),
+               key=lambda row: compact({k: v for k, v in row.items()
+                                        if k != "previous_ids"}))
+    return {**base, "previous_ids": aliases}
+
+
 def identity_alias(product, scope, kind, store_id):
     """Reversible old-to-new ID mapping for the Cycle 2 normalization fix.
 

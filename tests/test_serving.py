@@ -11,8 +11,9 @@ from object_storage.releases import encode
 
 from serving.build import build
 from serving.model import (
-    LEGACY_UNITS, MANIFEST, base_quantity, bucket, comparable_price, identify, identity_alias,
-    packed, price_path, promo_path,
+    LEGACY_UNITS, MANIFEST, base_quantity, bucket, catalog_path, comparable_price, identify,
+    identity_alias, merged_metadata, packed, price_path, promo_path, unpacked,
+    validated_previous_ids,
     promo_shard_path, store_path,
 )
 from serving.query import DirectoryReader, Engine, ReleaseReader
@@ -362,6 +363,43 @@ class ServingTest(unittest.TestCase):
             self.assertEqual(after[index]["previous_ids"], [])
             self.assertIsNone(identity_alias(capture[index][0], capture[index][1],
                                              "incremental", capture[index][2]))
+
+    def test_alias_union_survives_canonical_metadata_merge(self):
+        # Two records merging into one canonical ID, each carrying a
+        # distinct historical ID: neither alias may be discarded by the
+        # deterministic metadata merge (the old min(metadata) defect).
+        ident, old_a, old_b = "a" * 32, "b" * 32, "c" * 32
+        left = {"id": ident, "name": "חלב", "previous_ids": [old_a]}
+        right = {"id": ident, "name": "חלב בקרטון", "previous_ids": [old_b, old_a]}
+        merged = merged_metadata(left, right)
+        self.assertEqual(merged["previous_ids"], [old_a, old_b])
+        self.assertEqual(merged_metadata(right, left)["previous_ids"], [old_a, old_b])
+        # Invalid, self-referential, or cross-product aliases fail closed.
+        for bad in ({"id": ident, "previous_ids": ["not-an-id"]},
+                    {"id": ident, "previous_ids": [ident]},
+                    {"id": ident, "previous_ids": "b" * 32}):
+            with self.assertRaises(ValueError):
+                validated_previous_ids(bad)
+        with self.assertRaises(ValueError):
+            merged_metadata(left, {"id": "d" * 32, "previous_ids": []})
+
+    def test_build_publishes_historical_alias_index(self):
+        # Make the incremental record a plural-spelling record so its
+        # pre-fix store-scoped ID must be carried and indexed.
+        for record in self.c_doc["records"]:
+            if record["family"] == "price":
+                record["value"]["product"]["quantity_unit"] = "ליטרים"
+        save(self.c_path, self.c_doc)
+        self.assemble(compact_search=True)
+        value = next(row["value"]["product"] for row in self.c_doc["records"]
+                     if row["family"] == "price")
+        ident, _, metadata = identify(value, SCOPE, "incremental", STORE)
+        [previous] = metadata["previous_ids"]
+        shard = self.output / catalog_path("aliases", bucket(previous))
+        entry = unpacked(shard.read_bytes())[previous]
+        self.assertEqual(entry["id"], ident)
+        self.assertIn(previous, entry["previous_ids"])
+        self.assertTrue(entry["reversible"])
 
     def test_build_determinism_and_verified_d_release(self):
         summary = self.assemble()

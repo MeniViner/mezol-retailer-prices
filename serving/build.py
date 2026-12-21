@@ -11,8 +11,9 @@ from incremental.model import compact, instant
 from object_storage.releases import encode
 
 from .discovery import search_words
-from .model import (BUCKETS, MANIFEST, REGION, bucket, catalog_path, comparable_price, history_path,
-                    identify, packed, price_basis, price_path, promo_bucket, promo_path, promo_shard_path, store_path)
+from .model import (BUCKETS, MANIFEST, PRODUCT, REGION, bucket, catalog_path, comparable_price, history_path,
+                    identify, merged_metadata, packed, price_basis, price_path, promo_bucket, promo_path,
+                    promo_shard_path, store_path, validated_previous_ids)
 from .sources import scope_key
 
 DDL = """
@@ -35,6 +36,9 @@ CREATE TABLE prices (
 CREATE TABLE history (
     region TEXT, bucket INTEGER, id TEXT, observed_at TEXT, event_id TEXT, value TEXT NOT NULL,
     PRIMARY KEY (region,bucket,id,observed_at,event_id)
+) WITHOUT ROWID;
+CREATE TABLE aliases (
+    previous_id TEXT PRIMARY KEY, id TEXT NOT NULL
 ) WITHOUT ROWID;
 """
 
@@ -125,14 +129,29 @@ def write_store(root, db, sources, region, store, key, clock, *, compact_search)
         product = record["value"]["product"]
         product_id, signature, metadata = identify(product, record["scope"], snapshot.kind, store)
         barcode_bucket = bucket(metadata["gtin"]) if metadata["gtin"] else None
-        text = compact(metadata)
-        existing = db.execute("SELECT signature FROM catalog WHERE id=?", (product_id,)).fetchone()
+        # Alias ownership is exclusive and validated before aggregation:
+        # one historical ID may resolve to exactly one current identity,
+        # and a historical ID must never shadow a different live product.
+        for previous_id in validated_previous_ids(metadata, product_id):
+            owner = db.execute("SELECT id FROM aliases WHERE previous_id=?", (previous_id,)).fetchone()
+            if owner is not None and owner[0] != product_id:
+                raise ValueError("Conflicting historical product ID alias")
+            if db.execute("SELECT 1 FROM catalog WHERE id=?", (previous_id,)).fetchone():
+                raise ValueError("Historical product ID alias shadows a live product")
+            db.execute("INSERT OR IGNORE INTO aliases VALUES(?,?)", (previous_id, product_id))
+        if db.execute("SELECT 1 FROM aliases WHERE previous_id=?", (product_id,)).fetchone():
+            raise ValueError("Current product ID is claimed as a historical alias")
+        existing = db.execute("SELECT signature,metadata FROM catalog WHERE id=?", (product_id,)).fetchone()
         if existing is not None and existing[0] != signature:
             raise ValueError("Serving product digest collision")
-        db.execute(
-            "INSERT INTO catalog VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-            "metadata=min(metadata,excluded.metadata)", (product_id, barcode_bucket, bucket(product_id), signature, text),
-        )
+        if existing is None:
+            db.execute("INSERT INTO catalog VALUES(?,?,?,?,?)",
+                       (product_id, barcode_bucket, bucket(product_id), signature, compact(metadata)))
+        else:
+            # Union previous_ids across every record that merged into this
+            # canonical ID; min(metadata) alone discarded aliases.
+            merged = merged_metadata(decode(existing[1]), metadata)
+            db.execute("UPDATE catalog SET metadata=? WHERE id=?", (compact(merged), product_id))
         db.execute("INSERT OR IGNORE INTO catalog_regions VALUES(?,?)", (product_id, region))
         words = (*search_words(metadata["name"]), *search_words(metadata["manufacturer"]))
         # A misspelt long word can still be found via its unchanged end.
@@ -228,6 +247,23 @@ def emit_indexes(root, db, *, compact_search):
         if compact_search:
             items = [{key: item[key] for key in ("id", "gtin")} for item in items]
         write(root, catalog_path("barcode", index), packed(items))
+    # Historical-ID alias index, bucketed by the previous ID so a reader
+    # holding a saved reference resolves it in one shard read. Provenance
+    # is the release itself; the mapping is reversible via previous_ids
+    # on the current product metadata.
+    alias_rows = db.execute(
+        "SELECT a.previous_id,a.id,c.metadata FROM aliases a JOIN catalog c ON c.id=a.id "
+        "ORDER BY a.previous_id")
+    by_bucket = defaultdict(dict)
+    for previous_id, ident, meta in alias_rows:
+        if not PRODUCT.fullmatch(previous_id):
+            raise ValueError("Invalid historical product ID alias")
+        by_bucket[bucket(previous_id)][previous_id] = {
+            "id": ident, "previous_ids": validated_previous_ids(decode(meta), ident),
+            "reason": "identity_continuity", "reversible": True,
+        }
+    for index, entries in sorted(by_bucket.items()):
+        write(root, catalog_path("aliases", index), packed(entries))
 
 
 def build(sources, regions, output, *, as_of, compact_search=False):
